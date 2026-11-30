@@ -60,7 +60,7 @@ dump database details, session properties or authentication responses. The
 installer uses the existing Metabase BigQuery connection and needs only a
 Metabase API key. SourceMedium key creation, replacement, revocation and IAM
 changes are outside this repository: hand them to the user, who does them in
-**Dashboards & Apps** (editors and admins).
+**Dashboards** (editors and admins).
 
 ## Start from scratch
 
