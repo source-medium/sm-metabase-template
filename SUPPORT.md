@@ -1,6 +1,6 @@
 # Getting help
 
-- **Your SourceMedium data, Dashboards & Apps or key files:** open a support
+- **Your SourceMedium data, Dashboards or key files:** open a support
   request from your SourceMedium workspace
   (https://sourcemedium.com/docs/product-tours/get-support) or email
   support@sourcemedium.com.

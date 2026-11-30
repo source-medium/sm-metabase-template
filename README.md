@@ -34,8 +34,9 @@ The same foundation installs either way:
   current and signs your team in with their SourceMedium accounts. It is
   managed, so Metabase administration, subscriptions, public links and
   embedding are not included, and you cannot install your own changes to the
-  template there. An admin or editor sets it up from **Dashboards & Apps**;
-  you can move from it to your own Metabase later.
+  template there. SourceMedium sets it up for every active workspace, and
+  you open it from **Dashboards**; you can move from it to your own Metabase
+  later.
 
 [Which Metabase should I use?](https://sourcemedium.com/docs/onboarding/analytics-tools/choose-metabase)
 compares the two. SourceMedium is not affiliated with or endorsed by
@@ -117,7 +118,7 @@ explains each one.
 1. **A Metabase on version 0.64 or 0.65.** [Metabase Cloud](https://www.metabase.com/cloud)
    or the free open-source edition on your own server; any edition works.
 2. **A key file.** In your SourceMedium workspace, an editor or admin opens
-   **Dashboards & Apps**, opens **Bring your own tool**, chooses **Install the
+   **Dashboards**, opens **Bring your own tool**, chooses **Install the
    template** on **Metabase Template**, presses **Create key** in its key step and
    downloads the key file from the panel that opens. It is shown once.
 3. **The BigQuery connection.** Follow
@@ -142,7 +143,7 @@ to mine while preserving my content. Ask only for missing inputs and private
 credential-file paths, and show me the plan before changing anything.
 ```
 
-**Dashboards & Apps** has the same prompts under **Bring your own tool**: on
+**Dashboards** has the same prompts under **Bring your own tool**: on
 **Metabase Template** behind **Install the template**, and under **Manage** on your
 Metabase key. The
 agent asks for your Metabase address and a private file holding a Metabase API
@@ -163,7 +164,7 @@ cd sm-metabase-template
    destination collection. Use its numeric ID from the URL; the root
    **Our analytics** collection is not supported.
 3. Plan. Use the dataset names from **Manage → Copy dataset and project names**
-   in Dashboards & Apps:
+   in Dashboards:
 
    ```bash
    node bin/sourcemedium-metabase.mjs \
