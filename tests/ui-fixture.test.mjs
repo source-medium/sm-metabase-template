@@ -92,3 +92,53 @@ test('the paid trend reconciles to daily and platform spend in cents', () => {
     assert.equal(sum(rows.paid_trend.filter(row => row.ad_platform === platform.ad_platform)), cents(platform.ad_spend));
   }
 });
+
+test('commerce preview summaries reconcile with the queues and series they describe', () => {
+  const sum = (records, key) => records.reduce((n, row) => n + row[key], 0);
+  for (const [queue, histogram] of [[rows.fulfillment, rows.fulfillment_age], [rows.customer_service, rows.service_age]]) {
+    assert.equal(sum(histogram, 'queue_records'), queue.length);
+  }
+  const [stock] = rows.inventory_totals;
+  assert.equal(stock.available_units, sum(rows.inventory_locations, 'available_units'));
+  assert.equal(stock.available_units, sum(rows.inventory, 'inventory_quantity_available'));
+  assert.equal(stock.out_of_stock_positions, rows.inventory.filter(row => row.inventory_quantity_available === 0).length);
+  assert.equal(stock.eligible_positions, rows.inventory.length);
+  const [movement] = rows.subscription_movement;
+  assert.equal(movement.period_starts, sum(rows.subscriptions, 'subscriptions_new'));
+  assert.equal(movement.period_cancellations, sum(rows.subscriptions, 'subscriptions_cancelled'));
+  const orders = sum(rows.attribution, 'attributed_orders');
+  for (const row of rows.attribution) assert.equal(row.share_of_orders_shown, row.attributed_orders / orders);
+});
+
+test('daily people and subscription balances reconcile across the whole preview period', () => {
+  const days = rows.subscriptions;
+  const people = rows.subscriber_movement.toReversed();
+  assert.deepEqual(people.map(row => row.day), days.map(row => row.date));
+  let subscriptions = rows.subscription_movement[0].opening_active;
+  for (const [i, day] of days.entries()) {
+    subscriptions += day.subscriptions_new - day.subscriptions_cancelled - day.subscriptions_cancelled_passive;
+    assert.equal(subscriptions, day.subscriptions_active);
+    const person = people[i];
+    assert.ok(person.active_people > 0 && person.active_people <= subscriptions);
+    if (i) assert.equal(person.active_people - people[i-1].active_people,
+      person.first_time_people + person.returning_people - person.active_losses - person.passive_losses);
+  }
+  assert.equal(subscriptions, rows.subscription_movement[0].closing_active);
+});
+
+test('renewal risk distinguishes covered, short and unknown stock and uses the same observed positions', () => {
+  assert.deepEqual(new Set(rows.renewal_stock.map(row => row.stock_status)),
+    new Set(['Sufficient stock', 'Shortfall', 'Unknown · variant unmatched', 'Unknown · no stock observation']));
+  for (const row of rows.renewal_stock) {
+    const observed = rows.inventory.filter(position => position.product_title === row.product);
+    const units = observed.length ? observed.reduce((n, p) => n + p.inventory_quantity_available, 0) : null;
+    assert.equal(row.available_units, units);
+    assert.equal(row.short_units, units === null ? null : Math.max(0, row.due_units - units));
+  }
+});
+
+test('support breakdowns reconcile to the observed arrivals and closures in the preview', () => {
+  const sum = (records, column) => records.reduce((n, row) => n + row[column], 0);
+  assert.equal(sum(rows.service_quality,'closed_count'), sum(rows.closed_tickets,'closed_count'));
+  assert.equal(sum(rows.first_reply,'opened_count'), sum(rows.ticket_arrivals,'tickets_received'));
+});

@@ -1,0 +1,10 @@
+SELECT cohort_month AS signup_month, SUM(IF(months_since_signup=0, cohort_size, NULL)) AS people,
+  ROUND(100 * SAFE_DIVIDE(SUM(IF(months_since_signup=1, retained_subscribers, NULL)), SUM(IF(months_since_signup=1, cohort_size, NULL))), 1) AS month_1,
+  ROUND(100 * SAFE_DIVIDE(SUM(IF(months_since_signup=2, retained_subscribers, NULL)), SUM(IF(months_since_signup=2, cohort_size, NULL))), 1) AS month_2,
+  ROUND(100 * SAFE_DIVIDE(SUM(IF(months_since_signup=3, retained_subscribers, NULL)), SUM(IF(months_since_signup=3, cohort_size, NULL))), 1) AS month_3,
+  ROUND(100 * SAFE_DIVIDE(SUM(IF(months_since_signup=6, retained_subscribers, NULL)), SUM(IF(months_since_signup=6, cohort_size, NULL))), 1) AS month_6,
+  ROUND(100 * SAFE_DIVIDE(SUM(IF(months_since_signup=12, retained_subscribers, NULL)), SUM(IF(months_since_signup=12, cohort_size, NULL))), 1) AS month_12
+FROM `DATASET.rpt_subscription_signup_cohort_retention` WHERE TRUE [[AND {{store}}]]
+ AND cohort_month >= DATE_SUB(DATE_TRUNC(CURRENT_DATE(reporting_timezone), MONTH), INTERVAL 18 MONTH)
+ AND DATE_ADD(cohort_month, INTERVAL months_since_signup MONTH) < DATE_TRUNC(CURRENT_DATE(reporting_timezone), MONTH)
+GROUP BY signup_month ORDER BY signup_month DESC

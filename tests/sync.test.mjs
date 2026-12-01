@@ -47,14 +47,14 @@ test('comparison numbers use their own value for the empty state and preserve sh
   assert.ok(stable.actions.every(a => a.action === 'unchanged'));
 });
 
-test('the eleven-tab foundation reuses questions and maps only each question\'s actual filters', async () => {
+test('the full foundation reuses questions and maps only each question\'s actual filters', async () => {
   const m = fakeMetabase();
   const definition = full();
   assert.deepEqual(definition.unavailable, []);
   const installed = await applyPlan(m.api, definition, options, await plan(m.api, definition));
   const dashboard = m.dashboards.get(installed.ids['dashboard:foundation']);
   assert.deepEqual(dashboard.tabs.map(t => t.name), ['Overview', 'Business review', 'Performance tables', 'All stores',
-    'Paid marketing', 'Creatives', 'Products', 'Retention', 'Geography', 'Orders', 'Data']);
+    'Paid marketing', 'Creatives', 'Products', 'Retention', 'Geography', 'Orders', 'Subscriptions', 'Fulfillment', 'Inventory', 'Customer service', 'Attribution', 'Data']);
   const placed = dashboards().filter(d => d.combined !== false).flatMap(d => d.cards).length;
   assert.equal(dashboard.dashcards.length, placed);
   assert.equal(new Set(dashboard.dashcards.map(c => c.card_id)).size, placed);
@@ -166,7 +166,7 @@ test('Start here is its own dashboard and opens each preset\'s dashboard with it
   // The IDs are shared with the App Starter's presets (smstack specs/26q4/template-reports-spec.md §6.1).
   assert.deepEqual(presets.map(p => p.id), ['weekly-review', 'monthly-review', 'channel-contribution', 'operating-scorecard',
     'store-portfolio', 'paid-efficiency', 'creative-spend', 'creative-formats', 'product-gainers', 'product-profit',
-    'refund-concentration', 'cohort-health', 'geography-mix']);
+    'refund-concentration', 'cohort-health', 'geography-mix', 'subscription-health', 'inventory-priorities', 'fulfillment-queue', 'support-queue', 'attribution-mix']);
   const m = fakeMetabase();
   const definition = full();
   const installed = await applyPlan(m.api, definition, options, await plan(m.api, definition));
@@ -202,6 +202,22 @@ test('Start here is its own dashboard and opens each preset\'s dashboard with it
   // performance tables' presets remain.
   const partial = define().nodes.find(n => n.key === 'dashboard:start');
   assert.deepEqual(partial.layout.cards.map(c => c.key), ['question:start_summary', 'question:start_performance']);
+});
+
+test('missing worklist and channel fields leave independently usable commerce cards installed', () => {
+  const partial = foundationTables.map(table => {
+    const unused = {obt_inventory_positions: 'sku', rpt_subscriptions_performance_daily: 'sm_channel'}[table.name];
+    return unused ? {...table, fields: table.fields.filter(field => field.name !== unused)} : table;
+  });
+  const catalog = compileCatalog(rows, partial, options.dataset, documented(partial));
+  const {nodes} = definitions(catalog, partial, sql, options);
+  const cards = key => nodes.find(node => node.key === 'dashboard:' + key).layout.cards.map(card => card.key);
+  const inventory = cards('inventory');
+  assert.ok(!inventory.includes('question:inventory'));
+  for (const key of ['inventory_totals', 'inventory_locations', 'stock_positions']) {
+    assert.ok(inventory.includes('question:' + key), key);
+  }
+  assert.ok(cards('subscriptions').includes('question:subscriptions'));
 });
 
 test('unavailable optional sources leave out only their cards and empty tabs', async () => {

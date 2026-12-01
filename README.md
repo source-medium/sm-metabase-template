@@ -60,7 +60,20 @@ delivers its tables, so a missing source never hides the others.
 | Retention | Rate (monthly retention or second purchase) and value (gross profit LTV or revenue LTR) curves, all twelve cohorts as heat-shaded matrices, optionally for one acquisition segment. Cohorts are one acquisition sales channel (the first valid one the store has, Online DTC first, until you choose), labeled like "May 2026 · Online DTC" | `rpt_cohort_ltv_by_first_valid_purchase_attribute_no_product_filters` |
 | Geography | Revenue, orders and mapped coverage against both comparisons, world and US state maps, countries and regions with revenue change, and a daily trend; a country, then a region, scopes the tab and Orders | `obt_orders` |
 | Orders | The 500 most recently processed orders, all or only valid, searchable by name, number or ID; an order opens its details and attribution evidence | `obt_orders`, `fct_order_attribution_signals` |
-| Data | Source freshness, the published metric catalog and the field dictionary | `sm_metadata` |
+| Subscriptions | Opening and closing balances, starts and endings compared with the preceding period, subscriber cohorts, product cancellations, currency-specific run rate, observed collections and failed charges | `rpt_subscriptions_performance_daily`, `obt_subscriptions` |
+| Fulfillment | Oldest outstanding Shopify orders, remaining units and waiting time, beside full backlog counts and observed first-shipment timing | `rpt_shopify_order_fulfillment` |
+| Inventory | Available units, out-of-stock positions and eligible positions, with store–variant days of cover and upcoming renewal quantities against stock | `obt_inventory_positions` |
+| Customer service | Opened and closed tickets, full backlog by age, first public response, resolution time and CSAT response counts | `obt_customer_support_tickets` |
+| Attribution | Primary channel coverage for every eligible order plus first- and last-touch journey credit where available | `fct_order_attribution_signals` |
+| Data | Source availability per store, source freshness, the published metric catalog and the field dictionary | `sm_metadata` |
+
+Subscription activity shows the two date spans beside their counts. The previous period has the same length as the span between the first and last observed dates in the selection. The comparison uses the stores observed in the selection. The comparison stays blank if any of those stores lacks a daily observation in either span. The selected count still shows the observed total. A change from zero has no percentage.
+
+Select the store on any reporting tab to see the reporting sources it uses and their connector actions. **Data → Data availability by store** shows coverage across all modules. Missing sources appear first. Select **Connect subscription data**, for example, to open that store’s sources in the Urchin customer workspace. Metabase sets up tabs from the warehouse schema at installation. Selecting another store updates source status and hides questions that return no rows. Installed tabs stay in place.
+
+Subscription counts use the provider’s published grain. Recharge bundle components can each count as a subscription. The run-rate table excludes identified components and reports the number excluded. The standardized subscription feed covers Recharge, Skio and Medusa. Stay AI is absent from this feed. Payment reports use Recharge charges. Cancellation reasons can be missing from a provider. A save rate requires recorded cancellation-flow entries and outcomes.
+
+Inventory cover uses 28 completed days of store-level variant sales. Renewal demand includes the next scheduled quantity on active subscriptions within 30 days. Fulfillment backlog counts are current snapshots. Historical timing covers orders with observed shipment events and includes the observation counts. Attribution includes valid orders with missing signals and compares journey-model credit where the store has that dataset.
 
 **SourceMedium start here**, a dashboard of its own, lists common questions,
 such as Weekly review, Product gainers or Cohort health. Select one to open its
@@ -277,3 +290,5 @@ See [SUPPORT.md](SUPPORT.md). Report security issues privately as described in
 ## License
 
 [MIT](LICENSE).
+
+Daily backlog history starts on the first observed UTC day. Fulfillment history uses native Shopify header statuses for uncancelled, non-test orders. The current worklist also checks line eligibility. Support history uses observed open Gorgias and Richpanel tickets. A missing observation stays blank.

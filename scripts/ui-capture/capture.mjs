@@ -55,7 +55,7 @@ try {
     await new Promise(r => setTimeout(r, 1000));
   }
   run('docker', ['exec', warehouse, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c',
-    "CREATE TABLE filter_values(day date, label text); INSERT INTO filter_values VALUES ('2026-10-28', 'North shop')"]);
+    "CREATE TABLE filter_values(day date, label text, store_id text); INSERT INTO filter_values VALUES ('2026-10-28','North shop','store-1'), ('2026-10-28','South shop','store-2')"]);
   const routes = await seed(origin, password);
   const requested = values.routes?.split(',') || routes.map(r => r.route_id);
   if (requested.some(id => !routes.some(r => r.route_id === id))) throw new Error('Unknown route. Available: ' + routes.map(r => r.route_id).join(', '));

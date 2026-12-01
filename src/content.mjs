@@ -85,7 +85,9 @@ export function nativeCard(recipe, sql, options, table, metrics = []) {
     const dataset = recipe.metadata ? 'METADATA' : 'DATASET';
     sql = sql.replaceAll('[[AND {{store}}]]', `AND \`${dataset}.${recipe.table}\`.sm_store_id = {{store}}`);
   }
-  sql = formatMoneyText(sql, options.money);
+  // Original amounts have a currency column per row, including in stores with one reporting currency.
+  const reportingCurrency = recipe.currencyBasis === 'source' ? null : options.money;
+  sql = formatMoneyText(sql, reportingCurrency);
   const tags = templateTags(recipe, sql, options, table);
   const aliases = outputAliases(sql);
   // Keep legacy settings for the global title list. Currency belongs to this
@@ -98,7 +100,7 @@ export function nativeCard(recipe, sql, options, table, metrics = []) {
   const referenced = new Set([...declared, ...identifiers, ...wildcardFields]);
   const column_settings = Object.fromEntries([...new Set([...Object.keys(columnTitles), ...declared, ...aliases])].flatMap(name => {
     const title = titleOf(name);
-    const money = referenced.has(name) ? options.money : null;
+    const money = referenced.has(name) ? reportingCurrency : null;
     const settings = {...(title ? {column_title: title} : {}), ...columnSettings(outputFormat(recipe, name, metrics), money),
       ...recipe.columns?.[name]};
     return Object.keys(settings).length ? [[JSON.stringify(['name', name]), settings]] : [];

@@ -65,15 +65,15 @@ test('summary SQL counts order measures only on valid sales channels', () => {
   }
 });
 
-test('every question has its SQL file and every SQL file belongs to a question', () => {
+test('every file-backed question has a SQL file and every SQL file belongs to a question', () => {
   const files = readdirSync(new URL('../foundation/sql/', import.meta.url)).filter(f => f.endsWith('.sql')).map(f => f.slice(0, -4)).sort();
-  assert.deepEqual(files, questions.filter(q => !q.literal).map(q => q.key).sort());
+  assert.deepEqual(files, questions.filter(q => q.sql === undefined).map(q => q.key).sort());
 });
 
 test('Start here questions are generated literal rows: no table, no filter, one row per preset', () => {
   const literal = questions.filter(q => q.literal);
   assert.deepEqual(literal.map(q => q.key), ['start_summary', 'start_performance', 'start_stores', 'start_paid', 'start_creatives',
-    'start_product', 'start_retention', 'start_geography']);
+    'start_product', 'start_retention', 'start_geography', 'start_subscriptions', 'start_inventory', 'start_fulfillment', 'start_customer_service', 'start_attribution']);
   for (const question of literal) {
     assert.doesNotMatch(sql[question.key], /DATASET|METADATA|\{\{/, `${question.key} reads no table and takes no filter`);
     assert.match(sql[question.key], /FROM UNNEST\(\[\n {2}STRUCT\(/);

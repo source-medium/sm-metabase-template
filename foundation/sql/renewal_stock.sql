@@ -1,0 +1,22 @@
+WITH upcoming AS (
+ SELECT sm_store_id,subscription_id,platform,subscription_next_charge_scheduled_date,subscription_quantity
+ FROM `DATASET.dim_subscriptions` WHERE TRUE [[AND {{store}}]] AND is_active AND subscription_quantity>0 AND subscription_next_charge_scheduled_date BETWEEN CURRENT_DATE(reporting_timezone) AND DATE_ADD(CURRENT_DATE(reporting_timezone), INTERVAL 29 DAY)
+), demand AS (
+ SELECT u.sm_store_id,s.sm_product_variant_key,COALESCE(s.product_title,'Unmatched subscription product') AS product,
+ SUM(u.subscription_quantity) AS due_units, MIN(u.subscription_next_charge_scheduled_date) AS next_due
+ FROM upcoming u LEFT JOIN `DATASET.obt_subscriptions` s USING(sm_store_id,platform,subscription_id)
+ GROUP BY 1,2,3
+), stock AS (
+ SELECT sm_store_id,sm_product_variant_key,SUM(inventory_quantity_available) AS available_units FROM (
+  SELECT * FROM `DATASET.obt_inventory_positions` WHERE sm_store_id IN (SELECT DISTINCT sm_store_id FROM upcoming)
+  -- @include inventory_eligibility
+) WHERE sm_product_variant_key IS NOT NULL GROUP BY 1,2
+), variants AS (
+ SELECT sm_store_id,sm_product_variant_key,MAX(product) AS product,SUM(due_units) AS due_units, MIN(next_due) AS next_due FROM demand GROUP BY sm_store_id, sm_product_variant_key, IF(sm_product_variant_key IS NULL, demand.product, NULL)
+)
+SELECT sm_store_id AS store_id, product,sm_product_variant_key AS variant_key,due_units,available_units,GREATEST(due_units-available_units,0) AS short_units,
+ CASE WHEN sm_product_variant_key IS NULL THEN 'Unknown · variant unmatched'
+      WHEN available_units IS NULL THEN 'Unknown · no stock observation'
+      WHEN due_units > available_units THEN 'Shortfall' ELSE 'Sufficient stock' END AS stock_status, next_due
+FROM variants LEFT JOIN stock USING(sm_store_id,sm_product_variant_key)
+ORDER BY short_units DESC NULLS LAST,next_due,variant_key LIMIT 100

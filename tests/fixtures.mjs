@@ -55,6 +55,14 @@ export const paidRows = [paid('total_ad_spend', 'SUM(ad_spend)'), paid('total_ad
   paidRatio('click_through_rate', 'total_ad_clicks', 'total_ad_impressions')];
 
 export const foundationTables = [...tables, adTable,
+  {id:10000,name:'rpt_subscriptions_performance_daily',schema:options.dataset,active:true, fields:["date", "sm_channel", "sm_store_id", "subscriptions_active", "subscriptions_cancelled", "subscriptions_new"].map((name,i)=>column(name,11000+i,name==='date'?'type/Date':'type/Text'))},
+  {id:10001,name:'obt_inventory_positions',schema:options.dataset,active:true, fields:["inventory_location_name", "inventory_quantity_available", "inventory_snapshot_at", "inventory_location_type", "is_inventory_default_total_eligible", "is_inventory_quantity_eligible", "product_title", "sku", "sm_inventory_position_key", "sm_store_id"].map((name,i)=>column(name,11100+i,name==='date'?'type/Date':'type/Text'))},
+  {id:10002,name:'obt_customer_support_tickets',schema:options.dataset,active:true, fields:["sm_store_id", "sm_ticket_key", "ticket_created_at", "ticket_created_at_local_datetime", "ticket_status"].map((name,i)=>column(name,11200+i,name==='date'?'type/Date':'type/Text'))},
+  {id:10003,name:'rpt_shopify_order_fulfillment',schema:options.dataset,active:true,
+    fields:['sm_store_id','order_id','order_name','order_created_at','order_product_titles_csv','order_fulfillment_status','fulfillable_quantity']
+      .map((name,i)=>column(name,11300+i,name==='order_created_at'?'type/DateTime':name==='fulfillable_quantity'?'type/Integer':'type/Text'))},
+  {id:10004,name:'obt_subscriptions',schema:options.dataset,active:true, fields:["sm_store_id", "subscription_created_at", "subscription_id", "subscription_status"].map((name,i)=>column(name,11400+i,name==='date'?'type/Date':'type/Text'))},
+
   {id: 9100, name: 'rpt_ad_creative_assets', schema: options.dataset, active: true,
     fields: ['sm_store_id', 'source_system', 'ad_creative_id', 'ad_id', 'ad_campaign_id', 'asset_role', 'asset_text',
       'asset_image_url', 'asset_video_url', 'asset_video_id', 'asset_id', 'asset_link_url', 'asset_pinned_position', 'asset_performance_label', 'asset_status', 'sm_ad_creative_asset_key']
@@ -82,9 +90,153 @@ export const foundationTables = [...tables, adTable,
       'sm_attribution_inference_method'].map((name, i) => column(name, 113 + i, 'type/Text'))]},
   // The metadata dataset's catalog and dictionary, which the Data tab reads.
   {id: 130, name: 'dim_data_dictionary', schema: options.metadataDataset, active: true, fields: [column('sm_store_id', 131, 'type/Text'),
-    column('table_name', 132, 'type/Text'), column('column_name', 133, 'type/Text')]},
+    column('table_has_data', 135, 'type/Boolean'), column('dataset_name',136,'type/Text'), column('table_name', 132, 'type/Text'), column('column_name', 133, 'type/Text')]},
   {id: 140, name: 'dim_semantic_metric_catalog', schema: options.metadataDataset, active: true, fields: [
     column('metric_name', 141, 'type/Text')]}];
+// Additional delivered fields exercised by the commerce reports.
+const commerceFields = {
+  "rpt_subscriptions_performance_daily": {
+    "churn_active": "type/Integer",
+    "churn_passive": "type/Integer",
+    "date": "type/Date",
+    "sm_store_id": "type/Text",
+    "subscribers_active": "type/Integer",
+    "subscribers_first_time": "type/Integer",
+    "subscribers_returning": "type/Integer",
+    "subscriptions_cancelled_passive": "type/Integer"
+  },
+  "rpt_fulfillment_backlog_daily": {"sm_store_id":"type/Text","snapshot_date":"type/Date","open_count":"type/Integer","observed_at":"type/DateTime"},
+  "rpt_support_backlog_daily": {"sm_store_id":"type/Text","snapshot_date":"type/Date","open_count":"type/Integer","observed_at":"type/DateTime"},
+  "rpt_subscription_signup_cohort_retention": {
+    "cohort_month": "type/Date",
+    "cohort_size": "type/Integer",
+    "months_since_signup": "type/Integer",
+    "reporting_timezone": "type/Text",
+    "retained_subscribers": "type/Integer",
+    "sm_store_id": "type/Text"
+  },
+  "obt_subscriptions": {
+    "variant_id":"type/Text",
+    "cancellation_reason": "type/Text",
+    "order_interval_frequency": "type/Integer",
+    "order_interval_unit": "type/Text",
+    "platform": "type/Text",
+    "product_title": "type/Text",
+    "reporting_timezone": "type/Text",
+    "sm_product_variant_key": "type/Text",
+    "sm_store_id": "type/Text",
+    "subscriber_id": "type/Text",
+    "subscription_cancelled_date": "type/Date",
+    "subscription_created_date": "type/Date",
+    "subscription_id": "type/Text"
+  },
+  "dim_subscriptions": {
+    "is_active": "type/Boolean",
+    "is_bundle_component": "type/Boolean",
+    "is_dunning": "type/Boolean",
+    "platform": "type/Text",
+    "reporting_timezone": "type/Text",
+    "sm_store_id": "type/Text",
+    "subscription_currency_code": "type/Text",
+    "subscription_id": "type/Text",
+    "subscription_mrr": "type/Float",
+    "subscription_next_charge_scheduled_date": "type/Date",
+    "subscription_quantity": "type/Integer"
+  },
+  "obt_subscription_charges": {
+    "charge_amount": "type/Decimal",
+    "charge_currency_code": "type/Text",
+    "charge_error_type": "type/Text",
+    "charge_id": "type/Text",
+    "charge_net_amount": "type/Decimal",
+    "charge_process_date": "type/Date",
+    "charge_processed_at": "type/DateTime",
+    "charge_retry_at": "type/DateTime",
+    "charge_scheduled_date": "type/Date",
+    "charge_sequence": "type/Text",
+    "charge_status": "type/Text",
+    "is_failed": "type/Boolean",
+    "is_settled_charge": "type/Boolean",
+    "is_successful": "type/Boolean",
+    "reporting_timezone": "type/Text",
+    "sm_store_id": "type/Text",
+    "subscriber_id": "type/Text"
+  },
+  "obt_inventory_positions": {
+    "inventory_location_type": "type/Text",
+    "inventory_quantity_available": "type/Integer",
+    "is_inventory_default_total_eligible": "type/Boolean",
+    "is_inventory_quantity_eligible": "type/Boolean",
+    "product_title": "type/Text",
+    "sm_product_variant_key": "type/Text",
+    "sm_store_id": "type/Text"
+  },
+  "obt_order_lines": {
+    "is_order_sm_valid": "type/Boolean",
+    "order_line_quantity": "type/Decimal",
+    "order_processed_at_local_datetime": "type/DateTime",
+    "sm_product_variant_key": "type/Text",
+    "sm_store_id": "type/Text"
+  },
+  "obt_customer_support_tickets": {
+    "source_system": "type/Text",
+    "is_ticket_from_agent": "type/Boolean",
+    "sm_store_id": "type/Text",
+    "sm_ticket_key": "type/Text",
+    "ticket_assignee_full_name": "type/Text",
+    "ticket_assignee_team_name": "type/Text",
+    "ticket_closed_at_local_datetime": "type/DateTime",
+    "ticket_communication_channel": "type/Text",
+    "ticket_created_at": "type/DateTime",
+    "ticket_created_at_local_datetime": "type/DateTime",
+    "ticket_csat_score": "type/Integer",
+    "ticket_priority": "type/Text",
+    "ticket_resolution_time_hours": "type/Integer",
+    "ticket_status": "type/Text"
+  },
+  "obt_customer_support_ticket_messages": {
+    "is_message_from_agent": "type/Boolean",
+    "is_message_public": "type/Boolean",
+    "message_sent_at": "type/DateTime",
+    "sm_store_id": "type/Text",
+    "sm_ticket_key": "type/Text"
+  },
+  "obt_purchase_journeys_with_mta_models": {
+    "dimension_value": "type/Text",
+    "first_touch_conversion_impact": "type/Text",
+    "last_touch_conversion_impact": "type/Text",
+    "purchase_local_datetime": "type/Text",
+    "sm_store_id": "type/Text"
+  },
+  "rpt_shopify_order_fulfillment": {
+    "first_delivered_at": "type/Text",
+    "first_fulfilled_at": "type/Text",
+    "first_in_transit_at": "type/Text",
+    "fulfillable_quantity": "type/Text",
+    "order_created_at": "type/Text",
+    "order_fulfillment_status": "type/Text",
+    "sm_store_id": "type/Text"
+  },
+  "obt_orders": {
+    "is_order_sm_valid": "type/Boolean",
+    "order_processed_at_local_datetime": "type/DateTime",
+    "sm_order_key": "type/Text",
+    "sm_store_id": "type/Text"
+  },
+  "fct_order_attribution_signals": {
+    "sm_marketing_channel": "type/Text",
+    "sm_order_key": "type/Text",
+    "sm_store_id": "type/Text",
+    "sm_utm_final_source_priority": "type/Integer"
+  }
+};
+let commerceId=15000;
+for(const [name, fields] of Object.entries(commerceFields)){
+ let table=foundationTables.find(t=>t.name===name);
+ if(!table){table={id:commerceId++,name,schema:options.dataset,active:true,fields:[]};foundationTables.push(table);}
+ for(const [key,type] of Object.entries(fields)) if(!table.fields.some(f=>f.name===key)) table.fields.push(column(key,commerceId++,type));
+}
+
 
 // The executive summary catalog as reporting_queries publishes it since 2026-10-24: order
 // measures count only the valid sales channels (contracts/dashboard-metrics-v1).

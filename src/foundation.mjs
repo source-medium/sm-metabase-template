@@ -31,7 +31,9 @@ export function foundationSql() {
       try { sql = read(`../foundation/sql/${question.key}.sql`); }
       catch { throw new Error(`Missing foundation/sql/${question.key}.sql.`); }
     }
-    return [question.key, expand(sql, question.key)];
+    const expanded = expand(sql, question.key);
+    // Portfolio questions compare the store roster in one view. Their coverage uses that same scope.
+    return [question.key, question.coverageTables && question.several ? expanded.replace('[[AND {{store}}]]', '') : expanded];
   }));
 }
 
@@ -152,8 +154,10 @@ export function definitions(catalog, tables, sql, options) {
   // nothing is left. It shows the filters its cards consume.
   const available = [];
   for (const layout of dashboards(options).filter(shown)) {
-    const kept = layout.cards.filter(c => uses.has(c.key) && (!c.opens || available.some(a => a.key === c.opens)))
-      .map(({opens: _opens, ...card}) => card);
+    const usable = layout.cards.filter(c => uses.has(c.key) && (!c.opens || available.some(a => a.key === c.opens)));
+    const reportTabs = new Set(usable.filter(card => !card.coverageOnly).map(card => card.tab));
+    const kept = usable.filter(card => !card.coverageOnly || reportTabs.has(card.tab))
+      .map(({opens: _opens, coverageOnly: _coverageOnly, ...card}) => card);
     if (!kept.length) { unavailable.push({name: layout.name, reason: 'None of its questions are available.'}); continue; }
     const tabs = layout.tabs.filter((_, i) => kept.some(c => c.tab === i));
     const cards = kept.map(c => c.tab === null ? c : {...c, tab: tabs.indexOf(layout.tabs[c.tab])});
@@ -167,8 +171,8 @@ export function definitions(catalog, tables, sql, options) {
     // Apply follows this order, so a dashboard a click opens must already have its ID.
     if (targets.some(key => layouts.findIndex(l => l.key === key) >= index)) throw new Error(`${layout.key} links to a later dashboard.`);
     nodes.push({key: layout.key, kind: 'dashboard', dependencies: [...layout.cards.map(c => c.key), ...targets], layout,
-      body: ids => ({layout, cards: layout.cards.map(({clicks, ...c}) => ({...c, card_id: ids.get(c.key) || 0,
-        visualization_settings: clickSettings({clicks}, layout.parameters, layouts, ids)}))})});
+      body: ids => ({layout, cards: layout.cards.map(({clicks, hideWhenEmpty, ...c}) => ({...c, card_id: ids.get(c.key) || 0,
+        visualization_settings: {...clickSettings({clicks}, layout.parameters, layouts, ids), ...(hideWhenEmpty ? {'card.hide_empty': true} : {})}}))})});
   }
   return {nodes, unavailable};
 }

@@ -46,6 +46,8 @@ def query(db, key, **filters):
             ordered = node.this.this.this
             return exp.Filter(this=exp.ArrayAgg(this=ordered.copy()),
                               expression=exp.Where(this=ordered.this.copy().is_(exp.null()).not_()))
+        if isinstance(node, exp.ArrayAgg) and isinstance(node.this, exp.Limit) and node.this.expression.name == "1":
+            return exp.ArrayAgg(this=node.this.this.copy())
         return node
 
     result = db.execute(statement(key, **filters).transform(duckdb_syntax).sql("duckdb"))
@@ -248,9 +250,200 @@ class InstalledSql(unittest.TestCase):
         variants = query(self.db, "product_explorer", product_group="'variant'", product_rank="'net_revenue'", product_search="'p2-v'")
         self.assertEqual([(r["product_title"], r["variant_title"]) for r in variants], [("Evening tea", "Large")])
 
+    def test_subscription_movements_include_passive_endings(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.rpt_subscriptions_performance_daily AS
+          SELECT 'a' AS sm_store_id, * FROM (VALUES (DATE '2020-10-12', 110, 24, 10, 4), (DATE '2020-10-13', 90, 76, 70, 26))
+          t(date, subscriptions_active, subscriptions_new, subscriptions_cancelled, subscriptions_cancelled_passive)
+        """)
+        [row] = query(self.db, "subscription_movement")
+        self.assertEqual(str(row.pop("end_date")), "2020-10-13")
+        for key in ["starts", "cancellations", "passive"]:
+            self.assertIsNone(row.pop("compare_period_" + key))
+        self.assertEqual(row, {"opening_active": 100, "closing_active": 90, "period_starts": 100,
+                               "period_cancellations": 80, "period_passive": 30})
+
+        self.db.execute("""INSERT INTO tenant_sm_transformed_v2.rpt_subscriptions_performance_daily
+                        VALUES ('a', DATE '2020-10-10', 90, 12, 5, 0), ('a', DATE '2020-10-11', 100, 15, 5, 0)""")
+        [compared] = query(self.db, "subscription_movement")
+        self.assertEqual([compared["compare_period_" + key] for key in ["starts", "cancellations", "passive"]], [27, 10, 0])
+
+        flow_rows = query(self.db, "subscription_period_comparison")
+        self.assertEqual([(r["measure"], r["selected_count"], r["prior_count"]) for r in flow_rows],
+                         [("Starts", 100, 27), ("Active cancellations", 80, 10), ("Passive endings", 30, 0)])
+        self.assertEqual(flow_rows[0]["selected_dates"], "2020-10-12 – 2020-10-13")
+        self.assertEqual(flow_rows[0]["prior_dates"], "2020-10-10 – 2020-10-11")
+        self.assertIsNone(flow_rows[-1]["change_rate"])
+
+    def test_subscription_comparison_requires_matching_store_history(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.rpt_subscriptions_performance_daily AS
+          SELECT sm_store_id, day::date AS date, 10 AS subscriptions_active, 2 AS subscriptions_new,
+            1 AS subscriptions_cancelled, 0 AS subscriptions_cancelled_passive FROM (VALUES
+            ('a','2020-10-12'), ('a','2020-10-13'), ('b','2020-10-12'), ('b','2020-10-13'),
+            ('a','2020-10-10'), ('a','2020-10-11'), ('b','2020-10-11'),
+            ('other','2020-10-10'), ('other','2020-10-11')) t(sm_store_id, day)
+        """)
+        def starts(**filters):
+            return query(self.db, "subscription_period_comparison", **filters)[0]
+
+        self.assertIsNone(starts()["prior_count"])
+        self.assertEqual(starts(store="sm_store_id='a'")["prior_count"], 4)
+        self.db.execute("""INSERT INTO tenant_sm_transformed_v2.rpt_subscriptions_performance_daily
+                        VALUES ('b', DATE '2020-10-10', 10, 2, 1, 0)""")
+        self.assertEqual(starts()["prior_count"], 8)
+        self.db.execute("""DELETE FROM tenant_sm_transformed_v2.rpt_subscriptions_performance_daily
+                        WHERE sm_store_id='b' AND date=DATE '2020-10-13'""")
+        incomplete = starts()
+        self.assertEqual(incomplete["selected_count"], 6)
+        self.assertIsNone(incomplete["change_rate"])
+
+    def test_inventory_eligibility_falls_back_per_store(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.obt_inventory_positions AS
+          SELECT *, sm_store_id AS inventory_location_name FROM (VALUES
+            ('mapped','physical',true,true,7), ('mapped','unknown',false,true,50),
+            ('unmapped','unknown',false,true,3), ('unmapped','unknown',false,false,90))
+          t(sm_store_id, inventory_location_type, is_inventory_default_total_eligible,
+            is_inventory_quantity_eligible, inventory_quantity_available)
+        """)
+        for filters, expected in [({}, {"mapped": 7, "unmapped": 3}),
+                                  ({"store": "sm_store_id='unmapped'"}, {"unmapped": 3})]:
+            self.assertEqual({r["location"]: r["available_units"]
+                              for r in query(self.db, "inventory_locations", **filters)}, expected)
+
+    def test_renewal_stock_distinguishes_shortfall_zero_and_missing_matches(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.dim_subscriptions AS
+          SELECT 'one' AS sm_store_id, id AS subscription_id, 'Skio' AS platform, true AS is_active,
+            CURRENT_DATE AS subscription_next_charge_scheduled_date, 5 AS subscription_quantity, 'UTC' AS reporting_timezone
+          FROM (VALUES (1),(2),(3),(4),(5)) t(id);
+          CREATE TABLE tenant_sm_transformed_v2.obt_subscriptions AS
+          SELECT 'one' AS sm_store_id, 'Skio' AS platform, * FROM (VALUES
+            (1,'a','Covered'), (2,'b','Short'), (3,'c','Unobserved'), (4,NULL,'Old kit'), (5,NULL,'Old bag'))
+          t(subscription_id, sm_product_variant_key, product_title);
+          CREATE TABLE tenant_sm_transformed_v2.obt_inventory_positions AS
+          SELECT 'one' AS sm_store_id, 'physical' AS inventory_location_type, true AS is_inventory_default_total_eligible,
+            true AS is_inventory_quantity_eligible, * FROM (VALUES ('a',8), ('b',0))
+          t(sm_product_variant_key,inventory_quantity_available);
+        """)
+        actual = {r["product"]: (r["stock_status"],r["available_units"],r["short_units"],r["due_units"])
+                  for r in query(self.db, "renewal_stock")}
+        self.assertEqual(actual, {"Covered": ("Sufficient stock",8,0,5), "Short": ("Shortfall",0,5,5),
+                                  "Unobserved": ("Unknown · no stock observation",None,None,5),
+                                  "Old kit": ("Unknown · variant unmatched",None,None,5),
+                                  "Old bag": ("Unknown · variant unmatched",None,None,5)})
+
+    def test_value_per_subscriber_uses_the_charge_providers_original_cohort(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.obt_subscriptions AS SELECT *, 'UTC' AS reporting_timezone
+          FROM (VALUES ('one','a','ReCharge',DATE '2020-01-10'), ('one','b','ReCharge',DATE '2020-01-12'),
+                       ('one','c','Skio',DATE '2020-01-10'), ('one','a','Skio',DATE '2019-11-01'))
+          t(sm_store_id,subscriber_id,platform,subscription_created_date);
+          CREATE TABLE tenant_sm_transformed_v2.obt_subscription_charges AS SELECT * FROM (VALUES
+            ('one','a',DATE '2020-01-13','USD',100,true),
+            ('one','a',DATE '2020-05-01','USD',200,true))
+          t(sm_store_id,subscriber_id,charge_process_date,charge_currency_code,charge_net_amount,is_settled_charge)
+        """)
+        [cohort] = query(self.db, "cohort_value")
+        self.assertEqual((cohort["currency"], cohort["people"], cohort["value_per_person"]), ("USD", 2, 50))
+
+    def test_payment_risk_distinguishes_missing_provider_signals_from_zero(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.dim_subscriptions AS SELECT * FROM (VALUES
+            ('USD','ReCharge',true,false,false,100), ('USD','Medusa',true,false,false,80),
+            ('GBP','Skio',true,false,false,50), ('EUR','ReCharge',true,true,false,70),
+            ('EUR','ReCharge',true,true,true,900))
+          t(subscription_currency_code,platform,is_active,is_dunning,is_bundle_component,subscription_mrr)
+        """)
+        amounts = {r["currency"]: (r["monthly_run_rate"], r["at_risk_mrr"], r["excluded_bundles"])
+                   for r in query(self.db, "mrr_exposure")}
+        self.assertEqual(amounts, {"USD": (180,None,0), "GBP": (50,0,0), "EUR": (70,70,1)})
+
+    def test_age_bands_include_the_records_beyond_the_worklist(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.rpt_shopify_order_fulfillment AS
+          SELECT 'store' AS sm_store_id, CAST(i AS varchar) AS order_id, CAST(i AS varchar) AS order_name, 'Product' AS order_product_titles_csv,
+            'unfulfilled' AS order_fulfillment_status, 1 AS fulfillable_quantity,
+            now() - i * INTERVAL '1 hour' AS order_created_at FROM range(125) AS t(i)
+        """)
+        self.assertEqual(len(query(self.db, "fulfillment")), 100)
+        bands = query(self.db, "fulfillment_age")
+        self.assertEqual(sum(band["queue_records"] for band in bands), 125)
+        self.assertEqual({band["backlog_total"] for band in bands}, {125})
+        self.db.execute("""UPDATE tenant_sm_transformed_v2.rpt_shopify_order_fulfillment
+                           SET order_created_at = now() + INTERVAL '2 hours' WHERE order_id = '0'""")
+        bands = query(self.db, "fulfillment_age")
+        self.assertEqual((bands[-1]["age_band"], bands[-1]["queue_records"]), ("Age unknown", 1))
+        self.db.execute("UPDATE tenant_sm_transformed_v2.rpt_shopify_order_fulfillment SET order_fulfillment_status='fulfilled'")
+        self.assertEqual(query(self.db, "fulfillment_age"), [{"age_band":"Queue clear","queue_records":0,"backlog_total":0}])
+        self.assertEqual(query(self.db, "fulfillment_age", store="sm_store_id='unconnected'"), [])
+
+    def test_attribution_keeps_missing_conflicting_and_duplicate_evidence(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.obt_orders AS
+          SELECT *, DATE '2020-10-12' AS order_processed_at_local_datetime FROM (VALUES
+            ('one','a',true),('one','b',true),('one','c',true),('one','d',true),('one','e',false),
+            ('two','a',true)) t(sm_store_id, sm_order_key, is_order_sm_valid);
+          CREATE TABLE tenant_sm_transformed_v2.fct_order_attribution_signals AS SELECT * FROM (VALUES
+            ('one','a',1,'Email'),('one','a',1,'Email'),('one','b',2,'Search'),
+            ('one','c',1,'Search'),('one','c',1,'Email'),('two','a',1,'Paid')) t(sm_store_id, sm_order_key, sm_utm_final_source_priority, sm_marketing_channel)
+        """)
+        result = query(self.db, "attribution", date="order_processed_at_local_datetime = DATE '2020-10-12'",
+                       store="sm_store_id = 'one'")
+        self.assertEqual({r["marketing_channel"] for r in result},
+                         {"Email", "No signals", "No primary channel", "Conflicting primary channels"})
+        self.assertEqual({r["eligible_order_count"] for r in result}, {4})
+        self.assertEqual([(r["attributed_orders"],r["share_of_orders_shown"]) for r in result], [(1,.25)]*4)
+        scope = {"date": "order_processed_at_local_datetime = DATE '2020-10-12'", "store": "sm_store_id = 'one'"}
+        [current] = query(self.db, "eligible_order_total", **scope)
+        self.assertEqual(str(current.pop("end_date")), "2020-10-12")
+        self.assertEqual(current, {"eligible_order_count": 4, "compare_eligible_order_count": None})
+        self.db.execute("""INSERT INTO tenant_sm_transformed_v2.obt_orders VALUES
+                        ('one','x',true,DATE '2020-10-11'),('one','x',true,DATE '2020-10-11'),
+                        ('two','y',true,DATE '2020-10-11')""")
+        self.assertEqual(query(self.db, "eligible_order_total", **scope)[0]["compare_eligible_order_count"], 1)
+
+    def test_data_availability_offers_the_store_connector_only_for_confirmed_missing_data(self):
+        from urllib.parse import parse_qs, urlsplit
+        self.db.execute("""
+          CREATE SCHEMA tenant_sm_metadata;
+          CREATE TABLE tenant_sm_metadata.dim_data_dictionary AS
+          SELECT *, 'tenant_sm_transformed_v2' AS dataset_name FROM (VALUES
+            ('store /+&', 'obt_subscriptions', false),
+            ('store /+&', 'obt_inventory_positions', true),
+            ('store /+&', 'rpt_shopify_order_fulfillment', false),
+            ('store /+&', 'rpt_shopify_order_fulfillment', null)
+          ) t(sm_store_id, table_name, table_has_data)
+        """)
+        missing, unknown, available = query(self.db, "module_availability")
+        self.assertEqual([row["availability"] for row in [missing, unknown, available]], ["Needs data", "Unknown", "Available"])
+        self.assertEqual(missing["connect_action"], "Connect subscription data")
+        target = urlsplit(missing["connector_url"])
+        self.assertEqual((target.scheme, target.netloc, target.path), ("https", "urchin.sourcemedium.com", "/app/store-sources"))
+        self.assertEqual(parse_qs(target.query), {"store": ["store /+&"]})
+        self.assertEqual(query(self.db, "fulfillment_source_coverage"), [unknown])
+        self.assertEqual(query(self.db, "inventory_source_coverage"), [missing, available])
+        self.assertEqual(query(self.db, "subscriptions_source_coverage"), [missing])
+        self.assertEqual(query(self.db, "customer_service_source_coverage"), [])
+        self.assertEqual(query(self.db, "attribution_source_coverage"), [])
+        self.db.execute("""INSERT INTO tenant_sm_metadata.dim_data_dictionary VALUES
+                        ('store /+&', 'dim_subscriptions', false, 'tenant_sm_transformed_v2')""")
+        coverage = query(self.db, "subscriptions_source_coverage")
+        self.assertEqual(len(coverage), 2)
+        self.assertEqual([r["connect_action"] for r in coverage if r["connector_url"]], ["Connect subscription data"])
+        self.assertEqual({r["status_detail"] for r in coverage}, {"Needs subscription data", "Connect subscription data"})
+        for row in (unknown, available):
+            self.assertIsNone(row["connect_action"])
+            self.assertIsNone(row["connector_url"])
+
     def test_start_here_returns_exactly_its_presets_in_order(self):
         literal = {key: card for key, card in cards.items() if "presets" in card}
-        self.assertEqual(len(literal), 8)
+        self.assertEqual(set(literal), {
+            "start_summary", "start_performance", "start_paid", "start_creatives", "start_product",
+            "start_retention", "start_geography", "start_stores", "start_subscriptions", "start_inventory",
+            "start_fulfillment", "start_customer_service", "start_attribution",
+        })
         for key, card in literal.items():
             with self.subTest(question=key):
                 self.assertEqual(query(self.db, key), card["presets"])
