@@ -462,6 +462,29 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual(query(self.db, "fulfillment_age"), [{"age_band":"Queue clear","queue_records":0,"backlog_total":0}])
         self.assertEqual(query(self.db, "fulfillment_age", store="sm_store_id='unconnected'"), [])
 
+    def test_attribution_model_totals_survive_the_table_limit(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.obt_purchase_journeys_with_mta_models AS
+          SELECT 'a' AS sm_store_id, DATE '2020-10-12' AS purchase_local_datetime,
+                 struct_pack(marketing_channel := CASE WHEN NOT opening THEN 'Closer'
+                         WHEN i <= 3 THEN 'Other channels' ELSE concat('Open-',i) END) AS dimension_value,
+                 struct_pack(marketing_channel := opening::integer) AS first_touch_conversion_impact,
+                 struct_pack(marketing_channel := (NOT opening)::integer) AS last_touch_conversion_impact
+          FROM range(1,109) orders(i) CROSS JOIN (VALUES (true),(false)) touches(opening)
+        """)
+        filters = {"store": "sm_store_id='a'", "date":"purchase_local_datetime=DATE '2020-10-12'"}
+        result = query(self.db, "model_comparison", **filters)
+        self.assertLessEqual(len(result), 100)
+        self.assertEqual(len({r["channel"] for r in result}),len(result))
+        self.assertEqual((sum(r["first_credit"] for r in result),sum(r["last_credit"] for r in result)),(108,108))
+        self.assertEqual((result[0]["channel"],result[0]["last_credit"]),("Closer",108))
+        other = next(r for r in result if r["channel"] == "Other channels")
+        self.assertGreater(other["first_credit"],3)
+        self.db.execute("DELETE FROM tenant_sm_transformed_v2.obt_purchase_journeys_with_mta_models WHERE dimension_value.marketing_channel LIKE 'Open-%'")
+        result = query(self.db, "model_comparison", **filters)
+        self.assertEqual([(r["channel"],r["first_credit"],r["last_credit"]) for r in result],
+                         [("Closer",0,108),("Other channels",3,0)])
+
     def test_attribution_keeps_missing_conflicting_and_duplicate_evidence(self):
         self.db.execute("""
           CREATE TABLE tenant_sm_transformed_v2.obt_orders AS
