@@ -80,6 +80,16 @@ function templateTags(recipe, sql, options, table) {
 }
 
 export function nativeCard(recipe, sql, options, table, metrics = []) {
+  // Older rows can have an invalid reporting zone. A fallback belongs to the row's
+  // store, including when the merchant switches the default Store filter.
+  if (sql.includes('STORE_CALENDAR_ROSTER')) {
+    const roster = options.hasRosterCalendar
+      ? `SELECT sm_store_id, SAFE.DATE(CURRENT_TIMESTAMP(), IF(MIN(store_timezone) = MAX(store_timezone), MIN(store_timezone), NULL)) AS roster_today
+         FROM \`DATASET.dim_stores\` GROUP BY sm_store_id`
+      : 'SELECT CAST(NULL AS STRING) AS sm_store_id, CAST(NULL AS DATE) AS roster_today WHERE FALSE';
+    sql = sql.replaceAll('STORE_CALENDAR_ROSTER', '(' + roster + ')')
+      .replaceAll('STORE_LOCAL_TODAY', 'COALESCE(SAFE.DATE(CURRENT_TIMESTAMP(), reporting_timezone), roster_today)');
+  }
   if (options.store) {
     // Keep the store predicate mandatory even when the question is opened outside a
     // dashboard. Source tables are unaliased, including metadata questions.

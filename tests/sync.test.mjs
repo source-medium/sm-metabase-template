@@ -30,6 +30,18 @@ test('commerce comparisons bind the date picker to calendar days and keep the or
   }
 });
 
+test('subscription calendars keep valid source zones when roster columns are unavailable', () => {
+  const sources = foundationTables.map(table => table.name === 'dim_stores'
+    ? {...table, fields: table.fields.filter(field => field.name !== 'store_timezone')} : table);
+  const catalog = compileCatalog([...rows, ...paidRows], sources, options.dataset, documented(sources));
+  for (const key of ['billing_queue','first_renewal','subscriber_cohorts','cohort_value','renewal_stock']) {
+    const card = definitions(catalog, sources, sql, options).nodes.find(node => node.key === 'question:' + key);
+    const native = card.body(new Map()).dataset_query.native.query;
+    assert.match(native,/SAFE\.DATE\(CURRENT_TIMESTAMP\(\), reporting_timezone\)/);
+    assert.ok(!native.includes('.dim_stores`') && !native.includes('STORE_LOCAL_TODAY'));
+  }
+});
+
 test('comparison numbers use their own value for the empty state and preserve shared metrics and filters', async () => {
   const m = fakeMetabase();
   const definition = full();

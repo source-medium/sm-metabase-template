@@ -33,10 +33,12 @@ def statement(key, *, projection_only=False, **filters):
     return parse_one(sql, read="bigquery")
 
 
-def query(db, key, **filters):
+def query(db, key, *, clock=None, **filters):
     # DuckDB starts weeks on Monday and uses printf for percent-style formats. Its ARRAY_AGG takes
     # no IGNORE NULLS or LIMIT, so the newest value with one leads a filtered, ordered list instead.
     def duckdb_syntax(node):
+        if isinstance(node, exp.SafeFunc) and isinstance(node.this, exp.Date) and node.this.args.get("zone"):
+            return exp.Anonymous(this="bq_safe_date", expressions=[node.this.this.copy(), node.this.args["zone"].copy()])
         if isinstance(node, exp.WeekStart) and node.this.name == "MONDAY":
             return exp.var("WEEK")
         if isinstance(node, exp.Format):
@@ -50,7 +52,11 @@ def query(db, key, **filters):
             return exp.ArrayAgg(this=node.this.this.copy())
         return node
 
-    result = db.execute(statement(key, **filters).transform(duckdb_syntax).sql("duckdb"))
+    tree = statement(key, **filters)
+    if clock:
+        tree = tree.transform(lambda node: exp.cast(exp.Literal.string(clock), "TIMESTAMPTZ")
+                              if isinstance(node, exp.CurrentTimestamp) else node)
+    result = db.execute(tree.transform(duckdb_syntax).sql("duckdb"))
     return [dict(zip([col[0] for col in result.description], row)) for row in result.fetchall()]
 
 
@@ -59,7 +65,11 @@ class InstalledSql(unittest.TestCase):
         self.db = duckdb.connect()
         self.addCleanup(self.db.close)
         self.db.execute("""
+          CREATE MACRO bq_safe_date(ts, zone) AS (
+            CAST(timezone(IF(zone IN (SELECT name FROM pg_timezone_names()), zone, NULL), ts) AS DATE)
+          );
           CREATE SCHEMA tenant_sm_transformed_v2;
+          CREATE TABLE tenant_sm_transformed_v2.dim_stores(sm_store_id VARCHAR, store_timezone VARCHAR);
           CREATE TABLE tenant_sm_transformed_v2.rpt_executive_summary_daily AS
           SELECT day::date AS date, 'online_dtc' AS sm_channel, revenue::decimal(18,2) AS order_net_revenue,
             orders AS order_count, spend::decimal(18,2) AS ad_spend, orders*10 AS website_sessions,
@@ -378,7 +388,7 @@ class InstalledSql(unittest.TestCase):
         self.db.execute("""
           CREATE TABLE tenant_sm_transformed_v2.obt_subscription_charges AS
           SELECT 'one' AS sm_store_id, 'UTC' AS reporting_timezone, *,
-                 ts::timestamptz AS charge_processed_at FROM (VALUES
+                 ts::timestamptz AS charge_processed_at, ts::date AS charge_process_date FROM (VALUES
             ('free','a','first_order','2020-01-01',true,0), ('free','b','recurring','2020-01-30',true,0),
             ('partial','c','first_order','2020-02-01',true,20), ('partial','d','recurring','2020-02-28',true,15),
             ('full','e','first_order','2020-02-02',true,20), ('full','f','recurring','2020-02-27',true,0),
@@ -388,6 +398,37 @@ class InstalledSql(unittest.TestCase):
         [feb] = query(self.db, "first_renewal")
         self.assertEqual((str(feb["signup_month"]), feb["eligible_people"], feb["renewed_people"], feb["renewal_pct"]),
                          ("2020-02-01", 3, 1, 33.3))
+
+    def test_first_renewal_uses_the_source_payment_date_across_midnight(self):
+        self.db.execute("""
+          INSERT INTO tenant_sm_transformed_v2.dim_stores VALUES ('a','America/Los_Angeles');
+          CREATE TABLE tenant_sm_transformed_v2.obt_subscription_charges AS
+          SELECT 'a' AS sm_store_id, 'legacy hash' AS reporting_timezone, 'p' AS subscriber_id,
+                 id AS charge_id, seq AS charge_sequence, stamp::timestamptz AS charge_processed_at,
+                 day::date AS charge_process_date, true AS is_settled_charge, 15 AS charge_net_amount
+          FROM (VALUES ('no stamp','first_order',NULL,'2019-01-01'),
+                       ('no day','first_order','2019-01-02 12:00:00Z',NULL),
+                       ('signup','first_order','2020-02-01 00:30:00Z','2020-01-31'),
+                       ('paid','recurring','2020-05-01 00:30:00Z','2020-04-30')) charges(id,seq,stamp,day)
+        """)
+        [row] = query(self.db, "first_renewal")
+        self.assertEqual((str(row["signup_month"]),row["eligible_people"],row["renewed_people"]),
+                         ("2020-01-01",1,1))
+
+    def test_scheduled_charge_cutoff_uses_its_own_store_calendar(self):
+        self.db.execute("""
+          INSERT INTO tenant_sm_transformed_v2.dim_stores VALUES
+            ('west','America/Los_Angeles'),('east','Asia/Tokyo'),('override','Asia/Tokyo'),('bad','invalid');
+          CREATE TABLE tenant_sm_transformed_v2.obt_subscription_charges AS
+          SELECT sm_store_id, reporting_timezone, id charge_id, failed is_failed,
+             DATE '2026-11-30' charge_scheduled_date, 'USD' charge_currency_code, 10 charge_amount,
+             'queued' charge_status, NULL::varchar charge_error_type, NULL::timestamp charge_retry_at
+          FROM (VALUES ('west','legacy hash','west due',false),('east','legacy hash','east past due',false),
+                       ('override','America/Los_Angeles','valid row wins',false),('bad','invalid','unknown',false),
+                       ('missing',NULL,'failed still shown',true)) charges(sm_store_id,reporting_timezone,id,failed)
+        """)
+        result = query(self.db,"billing_queue",clock="2026-12-01T00:30:00Z")
+        self.assertEqual({r["charge"] for r in result},{"west due","valid row wins","failed still shown"})
 
     def test_resolution_time_uses_seconds_and_excludes_invalid_durations(self):
         self.db.execute("""

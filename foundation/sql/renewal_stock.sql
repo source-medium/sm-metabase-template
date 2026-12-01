@@ -1,6 +1,7 @@
 WITH upcoming AS (
  SELECT sm_store_id,subscription_id,platform,subscription_next_charge_scheduled_date,subscription_quantity
- FROM `DATASET.dim_subscriptions` WHERE TRUE [[AND {{store}}]] AND is_active AND subscription_quantity>0 AND subscription_next_charge_scheduled_date BETWEEN CURRENT_DATE(reporting_timezone) AND DATE_ADD(CURRENT_DATE(reporting_timezone), INTERVAL 29 DAY)
+ FROM `DATASET.dim_subscriptions`
+ LEFT JOIN STORE_CALENDAR_ROSTER USING (sm_store_id) WHERE TRUE [[AND {{store}}]] AND is_active AND subscription_quantity>0 AND subscription_next_charge_scheduled_date BETWEEN STORE_LOCAL_TODAY AND DATE_ADD(STORE_LOCAL_TODAY, INTERVAL 29 DAY)
 ), demand AS (
  SELECT u.sm_store_id,s.sm_product_variant_key,COALESCE(s.product_title,'Unmatched subscription product') AS product,
  SUM(u.subscription_quantity) AS due_units, MIN(u.subscription_next_charge_scheduled_date) AS next_due

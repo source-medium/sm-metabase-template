@@ -109,7 +109,8 @@ export function missingSource(question, tables, dataset) {
 
 // Definition factories use the destination's own IDs. No exported Metabase IDs.
 export function definitions(catalog, tables, sql, options) {
-  const cardOptions = {...options, money: reportingMoney(options.reportingCurrency)};
+  const hasRosterCalendar = !missingSource({table: 'dim_stores', requires: {dim_stores: ['sm_store_id','store_timezone']}}, tables, options.dataset);
+  const cardOptions = {...options, hasRosterCalendar, money: reportingMoney(options.reportingCurrency)};
   const nodes = [];
   const unavailable = [...catalog.unavailable];
   for (const model of catalog.models) nodes.push({key: model.key, kind: 'card', dependencies: [],

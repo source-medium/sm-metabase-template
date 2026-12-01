@@ -1,9 +1,10 @@
 WITH paid AS (
- SELECT sm_store_id, subscriber_id, charge_sequence, DATE(charge_processed_at, reporting_timezone) AS paid_day, reporting_timezone,
+ SELECT sm_store_id, subscriber_id, charge_sequence, charge_process_date AS paid_day, STORE_LOCAL_TODAY AS reporting_today,
  ROW_NUMBER() OVER(PARTITION BY sm_store_id,subscriber_id ORDER BY charge_processed_at,charge_id) AS seq
- FROM `DATASET.obt_subscription_charges` WHERE TRUE [[AND {{store}}]] AND is_settled_charge AND charge_net_amount > 0 AND subscriber_id IS NOT NULL AND charge_processed_at IS NOT NULL
+ FROM `DATASET.obt_subscription_charges`
+ LEFT JOIN STORE_CALENDAR_ROSTER USING (sm_store_id) WHERE TRUE [[AND {{store}}]] AND is_settled_charge AND charge_net_amount > 0 AND subscriber_id IS NOT NULL AND charge_processed_at IS NOT NULL AND charge_process_date IS NOT NULL
 ), firsts AS (
- SELECT sm_store_id, subscriber_id, paid_day, reporting_timezone FROM paid WHERE seq=1 AND DATE_ADD(LAST_DAY(paid_day),INTERVAL 90 DAY) < CURRENT_DATE(reporting_timezone)
+ SELECT sm_store_id, subscriber_id, paid_day FROM paid WHERE seq=1 AND DATE_ADD(LAST_DAY(paid_day),INTERVAL 90 DAY) < reporting_today
 ), outcome AS (
  SELECT f.sm_store_id,f.subscriber_id,f.paid_day, COUNTIF(p.seq>1 AND LOWER(p.charge_sequence)='recurring')>0 AS renewed
  FROM firsts f LEFT JOIN paid p ON f.sm_store_id=p.sm_store_id AND f.subscriber_id=p.subscriber_id AND p.paid_day BETWEEN f.paid_day AND DATE_ADD(f.paid_day, INTERVAL 90 DAY)
