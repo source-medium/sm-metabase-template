@@ -199,7 +199,7 @@ export function fakeMetabase() {
 
 // The offline SQL tests and the visual capture must install the same complete sample catalog.
 export function fixtureFoundation(overrides = {}) {
-  const settings = {...options, store: null, ...overrides};
+  const settings = {...options, store: null, reportingCurrency: 'USD', ...overrides};
   const catalog = compileCatalog(withFormats([...filteredRows, ...paidRows]), foundationTables,
     settings.dataset, documented(foundationTables, columnFormats));
   return definitions(catalog, foundationTables, foundationSql(), settings);

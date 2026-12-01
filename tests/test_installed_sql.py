@@ -103,9 +103,9 @@ class InstalledSql(unittest.TestCase):
     def test_dashboard_comparison_preserves_each_measure_and_baseline(self):
         rows = query(self.db, "comparison_measures")
         expected = [
-            ("Net revenue", ["120.00", "80.00", "240.00"], [None, .5, -.5]),
+            ("Net revenue", ["$120.00", "$80.00", "$240.00"], [None, .5, -.5]),
             ("Orders", ["4", "8", "2"], [None, -.5, 1]),
-            ("Ad spend", ["40.00", "10.00", "0.00"], [None, 3, None]),
+            ("Ad spend", ["$40.00", "$10.00", "$0.00"], [None, 3, None]),
             ("MER", ["3.00", "8.00", None], [None, -.625, None]),
         ]
         periods = ["Selected period", "Previous 2 days", "Same period last year"]
@@ -113,6 +113,13 @@ class InstalledSql(unittest.TestCase):
             (f"{measure} · {period}", value, change)
             for measure, values, changes in expected for period, value, change in zip(periods, values, changes)
         ])
+
+    def test_negative_and_missing_money_in_the_mixed_unit_card(self):
+        self.db.execute("UPDATE tenant_sm_transformed_v2.rpt_executive_summary_daily SET order_net_revenue = -1234.56 WHERE date = '2020-10-13'")
+        self.db.execute("DELETE FROM tenant_sm_transformed_v2.rpt_executive_summary_daily WHERE year(date) = 2019")
+        rows = query(self.db, "comparison_measures")
+        self.assertEqual(rows[0]["display_value"], "-$1,144.56")
+        self.assertIsNone(rows[2]["display_value"])
 
     def test_missing_baseline(self):
         self.db.execute("DELETE FROM tenant_sm_transformed_v2.rpt_executive_summary_daily WHERE year(date) = 2019")

@@ -1,6 +1,6 @@
 import {bind, field} from './catalog.mjs';
 import {scopeFor} from './ownership.mjs';
-import {modelColumnFormat, columnSettings} from './formats.mjs';
+import {modelColumnFormat, columnSettings, formatMoneyText} from './formats.mjs';
 import {filtersIn} from './filters.mjs';
 import {columnTitles, outputFormats} from '../foundation/questions.mjs';
 
@@ -27,8 +27,8 @@ const resultColumn = ([fn, input]) => fn === 'sum-where' ? `sum_where_${input.fi
 
 // The catalog's own unit, so a metric displays correctly even where its model column
 // carries none, and a ratio, which inherits nothing, displays at all.
-export function metricCard(metric, model, database, modelId, metricIds) {
-  const settings = columnSettings(metric.valueFormat);
+export function metricCard(metric, model, database, modelId, metricIds, money) {
+  const settings = columnSettings(metric.valueFormat, money);
   const column = JSON.stringify(['name', resultColumn(metric.calculation)]);
   return {name: metric.label, type: 'metric', display: 'line', parameters: [],
     visualization_settings: Object.keys(settings).length ? {column_settings: {[column]: settings}} : {},
@@ -85,10 +85,21 @@ export function nativeCard(recipe, sql, options, table, metrics = []) {
     const dataset = recipe.metadata ? 'METADATA' : 'DATASET';
     sql = sql.replaceAll('[[AND {{store}}]]', `AND \`${dataset}.${recipe.table}\`.sm_store_id = {{store}}`);
   }
+  sql = formatMoneyText(sql, options.money);
   const tags = templateTags(recipe, sql, options, table);
-  const column_settings = Object.fromEntries([...new Set([...Object.keys(columnTitles), ...Object.keys(recipe.columns || {}), ...outputAliases(sql)])].flatMap(name => {
+  const aliases = outputAliases(sql);
+  // Keep legacy settings for the global title list. Currency belongs to this
+  // query's columns. A wildcard can also return unnamed fields from its sources.
+  const declared = Object.keys(recipe.columns || {});
+  const identifiers = recipe.literal ? aliases : sql.toLowerCase().match(/\w+/g) || [];
+  const wildcardFields = sql.includes('*')
+    ? [...(table?.fields ?? []).map(f => f.name), ...Object.values(recipe.requires ?? {}).flat()]
+    : [];
+  const referenced = new Set([...declared, ...identifiers, ...wildcardFields]);
+  const column_settings = Object.fromEntries([...new Set([...Object.keys(columnTitles), ...declared, ...aliases])].flatMap(name => {
     const title = titleOf(name);
-    const settings = {...(title ? {column_title: title} : {}), ...columnSettings(outputFormat(recipe, name, metrics)),
+    const money = referenced.has(name) ? options.money : null;
+    const settings = {...(title ? {column_title: title} : {}), ...columnSettings(outputFormat(recipe, name, metrics), money),
       ...recipe.columns?.[name]};
     return Object.keys(settings).length ? [[JSON.stringify(['name', name]), settings]] : [];
   }));

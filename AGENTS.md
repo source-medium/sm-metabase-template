@@ -132,7 +132,11 @@ discovered as before.
 Review `changes`, `unsupported`, `retained`, `formatting` and conflicts. Apply
 only the approved plan; a stale plan must be regenerated. Numbers are formatted
 from the units the warehouse publishes (`value_format`); a `formatting.note`
-means none are published yet. Money shows two decimals and no symbol. Do not
+means none are published yet. When every selectable store has the same recognized
+`store_currency_code`, foundation questions and catalog metrics use its symbol
+and minor units. The plan records that code in `formatting.reportingCurrency`.
+A null code leaves money unlabeled. Model columns can contain original amounts
+in other currencies and keep two decimals. Do not
 hand-format managed questions: an edit becomes a conflict on refresh. Exit 2
 means conflicts remain; exit 1 means failure. A partial apply can leave pending
 objects: re-plan before retrying and report the actual state.

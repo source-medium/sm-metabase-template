@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {client, metabaseUrl, readWarehouse, identifier, readStoreRoster} from '../src/http.mjs';
 import {argumentsFor, main} from '../bin/sourcemedium-metabase.mjs';
-import {options, foundationTables, rows, paidRows, documented, fakeMetabase} from './fixtures.mjs';
+import {options, foundationTables, rows, paidRows, withFormats, documented, fakeMetabase} from './fixtures.mjs';
 
 test('credentials only go to HTTPS or loopback, and redirects are refused', async () => {
   for (const url of ['http://remote.example', 'https://user:password@example.com', 'https://example.com?token=secret', 'file:///tmp/data']) {
@@ -99,7 +99,7 @@ const withoutCurrency = foundationTables.map(t => t.name !== 'dim_stores' ? t :
 test('stores in more than one currency are refused unless --store picks one, and the roster is counted either way', async () => {
   const queries = [];
   const two = [['store-a', 'USD', 'America/New_York'], ['store-b', 'USD', 'Europe/London']];
-  assert.deepEqual(await readStoreRoster(rosterWarehouse(two, queries), foundationTables, unscoped), {stores: 2, timeZone: null, unchecked: []});
+  assert.deepEqual(await readStoreRoster(rosterWarehouse(two, queries), foundationTables, unscoped), {stores: 2, timeZone: null, reportingCurrency: 'USD', unchecked: []});
   assert.match(queries[0], /SELECT DISTINCT sm_store_id AS store, store_currency_code AS currency,\s+store_timezone AS time_zone\s+FROM `tenant_sm_transformed_v2\.dim_stores`/);
   await assert.rejects(readStoreRoster(rosterWarehouse([['a', 'EUR'], ['b', 'USD']]), foundationTables, unscoped),
     /tenant_sm_transformed_v2 report in more than one currency \(EUR, USD\)\..*Pass --store STORE_ID/);
@@ -108,18 +108,26 @@ test('stores in more than one currency are refused unless --store picks one, and
     {...unscoped, dataset: 'bad`name'}), /BigQuery identifiers/);
   // --store picks the reporting store, whose calendar the cohort cutoff follows.
   const mixed = [['store-a', 'EUR', 'Europe/Berlin'], ['store-b', 'USD', 'America/Chicago'], ['store-c', 'USD']];
-  assert.deepEqual(await readStoreRoster(rosterWarehouse(mixed), foundationTables, options), {stores: 3, timeZone: 'Europe/Berlin', unchecked: []});
+  assert.deepEqual(await readStoreRoster(rosterWarehouse(mixed), foundationTables, options), {stores: 3, timeZone: 'Europe/Berlin', reportingCurrency: null, unchecked: []});
   // So does the only store.
   assert.deepEqual(await readStoreRoster(rosterWarehouse([['store-z', 'USD', 'Australia/Sydney']]), foundationTables, unscoped),
-    {stores: 1, timeZone: 'Australia/Sydney', unchecked: []});
+    {stores: 1, timeZone: 'Australia/Sydney', reportingCurrency: 'USD', unchecked: []});
   // A time zone that is not an IANA name never reaches the SQL.
   assert.equal((await readStoreRoster(rosterWarehouse([['store-a', 'USD', "UTC') OR ('x"]]), foundationTables, options)).timeZone, null);
+});
+
+test('a fixed symbol requires a recognized currency on every selectable store', async () => {
+  for (const roster of [[], [['a', null]], [['a', '  ']], [['a', 'ZZZ']], [['a', 'USD'], ['b', null]]]) {
+    assert.equal((await readStoreRoster(rosterWarehouse(roster), foundationTables, options)).reportingCurrency, null);
+  }
+  const shared = await readStoreRoster(rosterWarehouse([['a', ' eur '], ['b', 'EUR']]), foundationTables, unscoped);
+  assert.equal(shared.reportingCurrency, 'EUR');
 });
 
 test('without a synced time zone the roster still checks currencies, and the cutoff follows UTC', async () => {
   const queries = [];
   const tables = foundationTables.map(t => t.name !== 'dim_stores' ? t : {...t, fields: t.fields.filter(f => f.name !== 'store_timezone')});
-  assert.deepEqual(await readStoreRoster(rosterWarehouse([['store-a', 'USD']], queries), tables, options), {stores: 1, timeZone: null, unchecked: []});
+  assert.deepEqual(await readStoreRoster(rosterWarehouse([['store-a', 'USD']], queries), tables, options), {stores: 1, timeZone: null, reportingCurrency: 'USD', unchecked: []});
   assert.match(queries[0], /CAST\(NULL AS STRING\) AS time_zone/);
   await assert.rejects(readStoreRoster(rosterWarehouse([['a', 'EUR'], ['b', 'USD']]), tables, unscoped), /more than one currency/);
 });
@@ -130,7 +138,7 @@ test('an unsynced roster skips the check and reports why, like a missing source'
     for (const [scope, name] of [[unscoped, 'Store currency check'], [options, 'Store roster check']]) {
       const queries = [];
       assert.deepEqual(await readStoreRoster(rosterWarehouse([['a', 'EUR'], ['b', 'USD']], queries), tables, scope),
-        {stores: null, timeZone: null, unchecked: [{name, reason}]});
+        {stores: null, timeZone: null, reportingCurrency: null, unchecked: [{name, reason}]});
       assert.deepEqual(queries, []);
     }
   }
@@ -144,7 +152,7 @@ test('a failed roster query stops a plan without --store, and is reported with i
     /^Error: The store roster query failed\. No content was changed\.$/);
   // With --store the currency check is not needed, so the plan goes on and keeps the store choice.
   // The reason reaches hosted install summaries, so it never quotes the warehouse's error.
-  const unread = {stores: null, timeZone: null, unchecked: [{name: 'Store roster check', reason: 'The store roster could not be read.'}]};
+  const unread = {stores: null, timeZone: null, reportingCurrency: null, unchecked: [{name: 'Store roster check', reason: 'The store roster could not be read.'}]};
   assert.deepEqual(await readStoreRoster(failed, foundationTables, options), unread);
   // An answer without store IDs, as from a proxy that answers every query alike, counts nothing.
   const other = async () => ({status: 'completed', data: {cols: [{name: 'table_name'}], rows: [['dim_stores'], ['obt_orders']], rows_truncated: false}});
@@ -167,7 +175,7 @@ async function planWith(synced, roster, extra = []) {
     if (path === '/api/database/1/metadata') return {tables: synced};
     if (path !== '/api/dataset') return metabase.api(method, path, body);
     const query = body.native.query; queries.push(query);
-    if (query.includes('dim_semantic_metric_catalog')) return answer([...rows, ...paidRows]);
+    if (query.includes('dim_semantic_metric_catalog')) return answer(withFormats([...rows, ...paidRows]));
     if (query.includes('dim_data_dictionary')) return answer(documented(synced).map(t => ({...t, columns: JSON.stringify(t.columns)})));
     return synced.some(t => t.name === 'dim_stores' && t.fields.some(f => f.name === 'store_currency_code')) ?
       answer(roster.map(([store, currency]) => ({store, currency, time_zone: null}))) : {status: 'failed', error: 'Unrecognized name: store_currency_code'};
@@ -193,8 +201,14 @@ test('without --store, a multi-currency warehouse writes no plan; one currency, 
   const single = await planWith(foundationTables, [['store-a', 'USD'], ['store-b', 'USD']]);
   assert.equal(single.rosterQueries.length, 1);
   assert.deepEqual(currencyNote(single.plan), []);
+  const revenue = plan => plan.actions.find(action => action.key === 'question:kpis').changes
+    .find(change => change.field === 'visualization_settings').after.column_settings['["name","net_revenue"]'];
+  assert.equal(single.plan.formatting.reportingCurrency, 'USD');
+  assert.equal(revenue(single.plan).currency, 'USD');
   const scoped = await planWith(foundationTables, [['store-a', 'CAD'], ['store-b', 'USD']], ['--store', 'store-a']);
   assert.equal(scoped.rosterQueries.length, 1);
+  assert.equal(scoped.plan.formatting.reportingCurrency, null);
+  assert.deepEqual(revenue(scoped.plan), {column_title: 'Net revenue', decimals: 2});
   assert.deepEqual(scoped.plan.unsupported.filter(item => /^Store (currency|roster) check$/.test(item.name)), []);
 });
 

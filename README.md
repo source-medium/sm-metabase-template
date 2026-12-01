@@ -185,6 +185,16 @@ cd sm-metabase-template
    view. Retention's cutoff is the latest completed month in the reporting
    store's time zone (UTC when there is no single reporting store) and moves on
    each month; `--as-of-month YYYY-MM-01` pins one.
+
+   Money on the dashboards and catalog metrics automatically uses the reporting
+   currency's symbol and decimal places when all selectable stores share one
+   recognized currency code. The plan lists it as `formatting.reportingCurrency`.
+   Mixed or unknown currencies leave amounts unlabeled, including when the
+   Store filter has a default. Raw model fields can contain original amounts
+   and keep their existing formatting. The label follows the store setting.
+   Unconverted orders, ad accounts and manual costs may still use another
+   currency. Align those sources before comparing their amounts.
+
 4. Review `foundation-plan.json`: `changes` (what it creates or updates),
    `unsupported` (each with a reason and a `kind`: `content` it left out, or a
    catalog `metric` it cannot express exactly), `retained`, `formatting` and any conflicts. Planning reads
