@@ -5,16 +5,17 @@ import {definitions, foundationSql} from '../src/foundation.mjs';
 import {snapshot, makePlan} from '../src/snapshot.mjs';
 import {applyPlan} from '../src/apply.mjs';
 import {cardContent} from '../src/ownership.mjs';
-import {outputAliases} from '../src/content.mjs';
+import {nativeCard, outputAliases, outputFormat} from '../src/content.mjs';
 import {questions as recipes, outputFormats, outputDimensions} from '../foundation/questions.mjs';
-import {modelColumnFormat, columnSettings, formattingFor, valueFormats} from '../src/formats.mjs';
+import {modelColumnFormat, columnSettings, formattingFor, reportingMoney, valueFormats} from '../src/formats.mjs';
+import {rows as sampleRows, emptyTypes} from '../scripts/ui-capture/rows.mjs';
 import {rows, paidRows, foundationTables, tables, options, documented, fakeMetabase, columnFormats, withFormats} from './fixtures.mjs';
 
 const sql = foundationSql();
 const all = foundationTables;
 const compiled = (catalogRows = withFormats([...rows, ...paidRows]), formats = columnFormats) =>
   compileCatalog(catalogRows, all, options.dataset, documented(all, formats));
-const define = catalog => ({...definitions(catalog, all, sql, options), unsupported: [],
+const define = (catalog, reportingCurrency) => ({...definitions(catalog, all, sql, {...options, reportingCurrency}), unsupported: [],
   formatting: formattingFor(catalog)});
 const card = (definition, key) => definition.nodes.find(n => n.key === key).body(new Map());
 const setting = (body, column) => body.visualization_settings.column_settings?.[JSON.stringify(['name', column])];
@@ -87,6 +88,73 @@ test('every native output is a catalog metric, a declared unit or a dimension, a
     {column_title: 'CTR', number_style: 'percent'});
   assert.deepEqual(setting(card(definition, 'question:creatives'), 'image_url'), {column_title: 'Image', view_as: 'image'});
   assert.deepEqual(setting(card(definition, 'question:paid_channel'), 'clicks'), {column_title: 'Clicks'}, 'no forced decimals on counts');
+});
+
+test('reporting currency reaches monetary measures, comparisons and variants at the currency precision', () => {
+  for (const [code, decimals] of [['EUR', 2], ['JPY', 0], ['KWD', 3]]) {
+    const definition = define(compiled(), code);
+    const money = {number_style: 'currency', currency: code, currency_style: 'symbol', currency_in_header: false, decimals};
+    assert.deepEqual(setting(card(definition, 'metric:order_net_revenue_summary'), 'sum'), money);
+    for (const [key, column] of [['kpis', 'net_revenue'], ['trend', 'compare_net_revenue'], ['kpi_spend', 'ad_spend'],
+      ['comparison', 'period_net_revenue'], ['deductions', 'amount'], ['stores', 'net_revenue']]) {
+      const {column_title, ...settings} = setting(card(definition, 'question:' + key), column);
+      assert.deepEqual(settings, money, key + '.' + column);
+    }
+    for (const [key, column] of [['kpis', 'mer'], ['kpi_orders', 'summary_orders'], ['paid_trend', 'value'],
+      ['comparison', 'net_revenue_change']]) {
+      assert.equal(setting(card(definition, 'question:' + key), column)?.currency, undefined, key + '.' + column);
+    }
+    const model = card(definition, 'model:rpt_executive_summary_daily');
+    assert.deepEqual(model.result_metadata.find(c => c.name === 'ad_spend').settings, {decimals: 2});
+  }
+});
+
+test('every sample result column receives the currency only when its declared unit is money', () => {
+  const catalog = compiled();
+  const definition = define(catalog, 'EUR');
+  for (const recipe of recipes) {
+    const body = card(definition, 'question:' + recipe.key);
+    for (const column of Object.keys(sampleRows[recipe.key][0] ?? emptyTypes[recipe.key])) {
+      const unit = outputFormat(recipe, column, catalog.metrics);
+      assert.equal(setting(body, column)?.currency, unit === 'currency' ? 'EUR' : undefined, recipe.key + '.' + column);
+    }
+  }
+});
+
+test('native questions format unaliased and wildcard money fields without rewriting ordinary SQL text', () => {
+  const table = {fields: [{name: 'amount'}]};
+  const recipe = {table: 'example', requires: {other: ['refunds']}};
+  const render = sql => nativeCard(recipe, sql, {...options, money: reportingMoney('EUR')}, table);
+  const query = "SELECT amount, 'FORMAT_MONEY(amount)' AS label FROM example";
+  assert.equal(render(query).dataset_query.native.query, query);
+  assert.equal(setting(render(query), 'amount').currency, 'EUR');
+  const wildcard = render('SELECT example.*, other.* FROM example JOIN other USING (id)');
+  assert.equal(setting(wildcard, 'amount').currency, 'EUR');
+  assert.equal(setting(wildcard, 'refunds').currency, 'EUR');
+});
+
+test('a symbol-free install refreshes in place and removes symbols when the roster becomes mixed', async () => {
+  const m = fakeMetabase();
+  const catalog = compiled();
+  const previous = define(catalog);
+  await applyPlan(m.api, previous, options, await plan(m.api, previous));
+  const installed = [...m.cards.values()].find(c => c.name === 'Net revenue' && c.type === 'question');
+  for (const code of ['EUR', null]) {
+    const next = define(catalog, code);
+    const otherCurrency = define(catalog, 'CAD');
+    const outdated = await plan(m.api, otherCurrency);
+    await assert.rejects(applyPlan(m.api, next, options, outdated), /plan is stale/);
+    const changes = await plan(m.api, next);
+    for (const key of ['question:field_dictionary', 'question:creative_assets', 'question:start_product']) {
+      assert.equal(changes.actions.find(a => a.key === key).action, 'unchanged', key);
+    }
+    const revenue = changes.actions.find(a => a.key === 'question:kpis');
+    assert.equal(revenue.action, 'update');
+    assert.equal(revenue.id, installed.id);
+    await applyPlan(m.api, next, options, changes);
+    assert.equal(setting(m.cards.get(installed.id), 'net_revenue').currency, code ?? undefined);
+    assert.ok((await plan(m.api, next)).actions.every(a => a.action === 'unchanged'));
+  }
 });
 
 test('an install made before formats were published upgrades in place, then plans unchanged', async () => {

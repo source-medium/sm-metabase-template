@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {modelCard, metricCard, sharedSqlCard, snippetName} from './content.mjs';
 import {sqlExpression} from './catalog.mjs';
+import {reportingMoney} from './formats.mjs';
 import {filtersIn, dashboardParameters} from './filters.mjs';
 import {questions, dashboards, combinedDashboard} from '../foundation/questions.mjs';
 
@@ -106,6 +107,7 @@ export function missingSource(question, tables, dataset) {
 
 // Definition factories use the destination's own IDs. No exported Metabase IDs.
 export function definitions(catalog, tables, sql, options) {
+  const cardOptions = {...options, money: reportingMoney(options.reportingCurrency)};
   const nodes = [];
   const unavailable = [...catalog.unavailable];
   for (const model of catalog.models) nodes.push({key: model.key, kind: 'card', dependencies: [],
@@ -115,7 +117,7 @@ export function definitions(catalog, tables, sql, options) {
     nodes.push({key: metric.key, kind: 'card', dependencies: [model.key, ...metric.dependencies.map(n => `metric:${n}`)],
       dimensions: [metric.time, 'sm_store_id', ...(model.columns.some(c => c.name === 'sm_channel') ? ['sm_channel'] : [])],
       body: ids => metricCard(metric, model, options.database, ids.get(model.key) || 0,
-        new Map(catalog.metrics.map(m => [m.name, ids.get(m.key) || 0])))});
+        new Map(catalog.metrics.map(m => [m.name, ids.get(m.key) || 0])), cardOptions.money)});
     nodes.push({key: `snippet:${metric.name}`, kind: 'snippet', dependencies: [metric.key, ...metric.dependencies.map(n => `snippet:${n}`)], body: () => ({
       name: snippetName(metric.name, options), content: sqlExpression(metric, catalog.metrics),
       description: `Canonical metric ${metric.name}, source ${metric.table}, time ${metric.time}. Generated from the warehouse catalog; use on this source table.`})});
@@ -133,7 +135,7 @@ export function definitions(catalog, tables, sql, options) {
     if (!required.every(n => catalog.metrics.some(m => m.name === n && m.table === question.table))) {
       unavailable.push({name: question.name, reason: 'Required canonical metrics are unavailable or unsupported.'}); continue;
     }
-    const body = ids => sharedSqlCard(question, sql[question.key], options, table, ids || new Map(), catalog.metrics);
+    const body = ids => sharedSqlCard(question, sql[question.key], cardOptions, table, ids || new Map(), catalog.metrics);
     try { body(); } catch { unavailable.push({name: question.name, reason: 'Required filter columns or SQL outputs are unavailable.'}); continue; }
     const dependencies = required.map(n => `snippet:${n}`);
     const filters = new Set(filtersIn(sql[question.key], options).map(f => f.id));
@@ -141,7 +143,7 @@ export function definitions(catalog, tables, sql, options) {
     uses.set(`question:${question.key}`, filters);
     for (const variant of question.variants || []) {
       nodes.push({key: `question:${variant.key}`, kind: 'card', dependencies,
-        body: ids => sharedSqlCard({...question, ...variant, settings: variant.settings}, sql[question.key], options, table, ids || new Map(), catalog.metrics)});
+        body: ids => sharedSqlCard({...question, ...variant, settings: variant.settings}, sql[question.key], cardOptions, table, ids || new Map(), catalog.metrics)});
       uses.set(`question:${variant.key}`, filters);
     }
   }

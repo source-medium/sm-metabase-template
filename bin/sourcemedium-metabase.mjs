@@ -77,11 +77,11 @@ export async function main(argv = process.argv.slice(2)) {
   const api = client(parsed.url, await tokenFor(parsed), {session: parsed.session});
   const sql = foundationSql();
   const warehouse = await readWarehouse(api, parsed.database, parsed.metadataDataset);
-  // Apply reads the roster again: a different count changes the content, so the reviewed plan is stale.
-  const {stores, timeZone, unchecked} = await readStoreRoster(api, warehouse.tables, parsed);
-  const options = {...parsed, singleStore: stores === 1, timeZone};
+  // Re-read the roster on apply so changes to the store scope, currency or time zone invalidate a stale plan.
+  const {stores, timeZone, reportingCurrency, unchecked} = await readStoreRoster(api, warehouse.tables, parsed);
+  const options = {...parsed, singleStore: stores === 1, timeZone, reportingCurrency};
   const catalog = compileCatalog(warehouse.rows, warehouse.tables, options.dataset, warehouse.dictionary);
-  const formatting = formattingFor(catalog);
+  const formatting = {...formattingFor(catalog), reportingCurrency};
   const built = definitions(catalog, warehouse.tables, sql, options);
   const definition = {...built, unavailable: [...built.unavailable, ...unchecked],
     unsupported: catalog.unsupported, formatting};
@@ -94,7 +94,7 @@ export async function main(argv = process.argv.slice(2)) {
     const counts = Object.fromEntries(['create', 'update', 'resume', 'unchanged', 'conflict', 'blocked'].map(action => [action, plan.actions.filter(a => a.action === action).length]));
     console.log(JSON.stringify({actions: counts, models: {available: catalog.models.length, unavailable: catalog.unavailable.length},
       unsupported: plan.unsupported.length, retained: plan.retained.length,
-      formatting: {unformattedColumns: formatting.unformatted.reduce((n, m) => n + m.columns.length, 0),
+      formatting: {reportingCurrency, unformattedColumns: formatting.unformatted.reduce((n, m) => n + m.columns.length, 0),
         ...(formatting.note ? {note: formatting.note} : {})},
       ...(state.ownership ? {ownership: {revision: state.ownership.revision, recovered: state.recovered}} : {}), digest: plan.digest}));
     console.log('Plan saved. Review its changes, formatting, unavailable models/content, unsupported metrics and retained objects before applying. Metabase content was not changed.');

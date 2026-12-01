@@ -6,5 +6,5 @@ Use Metabase's native cards, filters, tabs and dashboard grid. The foundation ow
 - Distinguish the comparison series from the selected period. Show chart units and use readable names for series and columns.
 - Keep related measures together. At phone width the stacked reading order should still lead from summary to detail.
 - Allow a wide table to scroll inside its card. Its columns must not widen the whole dashboard.
-- Money has two decimals and no currency symbol. Keep counts, ratios and percentages in the units the warehouse publishes.
+- Use the shared store reporting currency's symbol and minor units for monetary measures. Leave amounts unlabeled when the reporting unit is unknown. Keep counts, ratios and percentages in the units the warehouse publishes.
 - Scope filters to the cards that read them. Keep shared filters in the dashboard bar and place a section-specific control with its section.

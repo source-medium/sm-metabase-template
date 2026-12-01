@@ -50,10 +50,11 @@ export async function seed(origin, password) {
   if (!sampleTable) throw new Error('Metabase did not sync the fixture filter fields.');
   const {nodes} = fixtureFoundation({database: database.id, asOf: '2026-10-01'});
   const combined = nodes.find(node => node.key === 'dashboard:foundation');
-  if (combined.layout.cards.length !== dashboards().flatMap(d => d.cards).length) throw new Error('Fixture catalog omitted foundation cards.');
+  const layouts = dashboards();
+  if (combined.layout.cards.length !== layouts.filter(d => d.combined !== false).flatMap(d => d.cards).length) throw new Error('Fixture catalog omitted foundation cards.');
   const ids = new Map();
   const cards = new Map();
-  for (const key of new Set(combined.layout.cards.map(card => card.key))) {
+  for (const key of new Set(layouts.flatMap(d => d.cards.map(card => card.key)))) {
     const recipe = questions.find(q => [q, ...(q.variants || [])].some(v => 'question:' + v.key === key));
     const body = nodes.find(n => n.key === key).body(ids);
     const native = body.dataset_query.native;

@@ -171,7 +171,10 @@ export const rows = {
   kpis: [{start_date: dates[0], ...measures, ...prefixed('compare_', previous), ...prefixed('compare2_', lastYear)}], product_totals: [compared({net_revenue: 62480.50, units: 1940})],
   comparison,
   comparison_measures: Object.entries({net_revenue: 'Net revenue', summary_orders: 'Orders', ad_spend: 'Ad spend', mer: 'MER'})
-    .flatMap(([key, label]) => comparison.map(row => ({measure_period: label + ' · ' + row.period, display_value: key === 'summary_orders' ? String(row.period_summary_orders) : row['period_' + key].toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}),
+    .flatMap(([key, label]) => comparison.map(row => ({measure_period: label + ' · ' + row.period,
+      display_value: key === 'summary_orders' ? String(row.period_summary_orders) :
+        row['period_' + key].toLocaleString('en-US', {style: key === 'mer' ? 'decimal' : 'currency',
+          currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2}),
       value_change: row[key + '_change'], start_date: row.start_date, end_date: row.end_date}))),
   trend: dates.map((date, i) => ({date, ...currentDays[i], ...prefixed('compare_', previousDays[i])})),
   revenue_changes: changes.toSorted((a,b) => Math.abs(b.net_revenue_difference)-Math.abs(a.net_revenue_difference)).slice(0,3),

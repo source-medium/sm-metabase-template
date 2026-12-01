@@ -36,6 +36,10 @@ Edit `foundation/sql/<key>.sql`. Keep the rules the checks enforce:
 - Give every output column a unit or mark it a dimension: add new aliases to
   `outputFormats` (`currency`, `percent`, `ratio`, `count`, `number`,
   `identifier`) or `outputDimensions`, and a heading to `columnTitles`.
+  Monetary columns inherit the shared reporting currency automatically. If a
+  single text column mixes units by row, mark its ordinary BigQuery money
+  expression with `/* @money */ FORMAT("%'.2f", column_name)`, as in
+  `comparison_measures.sql`. The SQL itself displays the two-decimal fallback.
 
 ## Use a SourceMedium metric
 
