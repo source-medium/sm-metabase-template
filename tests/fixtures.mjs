@@ -106,7 +106,7 @@ const commerceFields = {
     "subscriptions_cancelled_passive": "type/Integer"
   },
   "rpt_fulfillment_backlog_daily": {"sm_store_id":"type/Text","snapshot_date":"type/Date","open_count":"type/Integer","observed_at":"type/DateTime"},
-  "rpt_support_backlog_daily": {"sm_store_id":"type/Text","snapshot_date":"type/Date","open_count":"type/Integer","observed_at":"type/DateTime"},
+  "rpt_support_backlog_daily": {"sm_store_id":"type/Text","source_system":"type/Text","snapshot_date":"type/Date","open_count":"type/Integer","observed_at":"type/DateTime"},
   "rpt_subscription_signup_cohort_retention": {
     "cohort_month": "type/Date",
     "cohort_size": "type/Integer",
@@ -163,6 +163,7 @@ const commerceFields = {
     "subscriber_id": "type/Text"
   },
   "obt_inventory_positions": {
+    "source_system": "type/Text",
     "inventory_location_type": "type/Text",
     "inventory_quantity_available": "type/Integer",
     "is_inventory_default_total_eligible": "type/Boolean",
@@ -191,7 +192,7 @@ const commerceFields = {
     "ticket_created_at_local_datetime": "type/DateTime",
     "ticket_csat_score": "type/Integer",
     "ticket_priority": "type/Text",
-    "ticket_resolution_time_hours": "type/Integer",
+    "ticket_closed_at": "type/DateTime",
     "ticket_status": "type/Text"
   },
   "obt_customer_support_ticket_messages": {

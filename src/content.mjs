@@ -73,6 +73,7 @@ function templateTags(recipe, sql, options, table) {
       continue;
     }
     tags[filter.id] = {...common, type: 'dimension', dimension: field(column), 'widget-type': filter.type,
+      ...(filter.id === 'date' && recipe.dateAlias ? {alias: recipe.dateAlias} : {}),
       ...(filter.default === undefined ? {} : {default: filter.default})};
   }
   return tags;

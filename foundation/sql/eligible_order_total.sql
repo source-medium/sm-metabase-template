@@ -1,18 +1,27 @@
-WITH current_orders AS (
-  SELECT DATE(order_processed_at_local_datetime) AS order_day, sm_store_id, sm_order_key, is_order_sm_valid
-  FROM `DATASET.obt_orders`
-  WHERE {{date}} [[AND {{store}}]]
-), bounds AS (
-  SELECT MIN(order_day) AS start_date, MAX(order_day) AS end_date, DATE_DIFF(MAX(order_day), MIN(order_day), DAY) + 1 AS days_in_period
-  FROM current_orders
-), previous_orders AS (
-  SELECT sm_store_id, sm_order_key, LOGICAL_OR(is_order_sm_valid) AS is_order_sm_valid
-  FROM `DATASET.obt_orders` CROSS JOIN bounds
-  WHERE DATE(order_processed_at_local_datetime) >= DATE_SUB(start_date, INTERVAL days_in_period DAY)
-    AND DATE(order_processed_at_local_datetime) < start_date [[AND {{store}}]]
-  GROUP BY sm_store_id, sm_order_key
+WITH
+-- @include calendar_bounds
+, periods AS (
+  SELECT sm_store_id, sm_order_key, is_order_sm_valid, date,
+    CASE WHEN {{date}} THEN 'current'
+      WHEN date < start_date AND UNIX_DATE(date) >= UNIX_DATE(start_date) - days_in_period THEN 'prior'
+      ELSE 'history' END AS order_period
+  FROM (
+    SELECT sm_store_id, sm_order_key, is_order_sm_valid, DATE(order_processed_at_local_datetime) AS date
+    FROM `DATASET.obt_orders` WHERE TRUE [[AND {{store}}]]
+  ) selected_calendar CROSS JOIN bounds
+  WHERE end_date IS NULL OR date <= end_date
+), order_keys AS (
+  -- Older orders establish history; keep only one such group per store.
+  SELECT sm_store_id, order_period, IF(order_period = 'history', NULL, sm_order_key) AS order_key,
+    MIN(date) AS first_date, MAX(date) AS last_date, LOGICAL_OR(is_order_sm_valid) AS is_valid
+  FROM periods GROUP BY sm_store_id, order_period, order_key
+), stores AS (
+  SELECT sm_store_id, MIN(first_date) AS first_date, MAX(IF(order_period = 'current', last_date, NULL)) AS last_date,
+    COUNTIF(order_period = 'current' AND is_valid AND order_key IS NOT NULL) AS current_orders,
+    COUNTIF(order_period = 'prior' AND is_valid AND order_key IS NOT NULL) AS previous_orders
+  FROM order_keys GROUP BY sm_store_id
 )
-SELECT (SELECT end_date FROM bounds) AS end_date, COUNT(*) AS eligible_order_count,
-  (SELECT IF(COUNT(*) = 0, NULL, COUNTIF(is_order_sm_valid AND sm_order_key IS NOT NULL)) FROM previous_orders) AS compare_eligible_order_count
-FROM (SELECT DISTINCT sm_store_id, sm_order_key FROM current_orders WHERE is_order_sm_valid AND sm_order_key IS NOT NULL)
-HAVING COUNT(*) > 0
+SELECT COALESCE((SELECT end_date FROM bounds), MAX(last_date)) AS end_date, COALESCE(SUM(current_orders), 0) AS eligible_order_count,
+  IF((SELECT days_in_period FROM bounds) IS NOT NULL AND MAX(first_date) < (SELECT start_date FROM bounds),
+    SUM(previous_orders), NULL) AS compare_eligible_order_count
+FROM stores

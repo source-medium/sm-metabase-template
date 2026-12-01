@@ -15,6 +15,21 @@ const writes = calls => calls.filter(c => c.method !== 'GET');
 
 const full = () => definitions(compileCatalog([...rows, ...paidRows], foundationTables, options.dataset, documented(foundationTables)), foundationTables, sql, options);
 
+test('commerce comparisons bind the date picker to calendar days and keep the orders headline independent of signals', () => {
+  const catalog = compileCatalog([...rows, ...paidRows], foundationTables, options.dataset, documented(foundationTables));
+  function installed(sources) { return definitions(catalog, sources, sql, options).nodes; }
+  const withoutSignalDate = foundationTables.map(table => table.name === 'fct_order_attribution_signals'
+    ? {...table, fields: table.fields.filter(field => field.name !== 'order_processed_at_local_datetime')} : table);
+  assert.ok(installed(withoutSignalDate).some(node => node.key === 'question:attribution'));
+  const cards = installed(withoutSignalDate.filter(table => table.name !== 'fct_order_attribution_signals'));
+  assert.ok(!cards.some(node => node.key === 'question:attribution'));
+  for (const key of ['eligible_order_total','subscription_period_comparison','opening_active']) {
+    const native = cards.find(node => node.key === 'question:' + key).body(new Map()).dataset_query.native;
+    assert.equal(native['template-tags'].date.alias, 'selected_calendar.date');
+    assert.ok(native.query.includes(') selected_calendar'));
+  }
+});
+
 test('comparison numbers use their own value for the empty state and preserve shared metrics and filters', async () => {
   const m = fakeMetabase();
   const definition = full();

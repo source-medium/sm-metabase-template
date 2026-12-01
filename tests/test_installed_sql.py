@@ -298,19 +298,31 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual(incomplete["selected_count"], 6)
         self.assertIsNone(incomplete["change_rate"])
 
-    def test_inventory_eligibility_falls_back_per_store(self):
+    def test_inventory_eligibility_respects_each_stores_source_and_oversold_stock(self):
         self.db.execute("""
           CREATE TABLE tenant_sm_transformed_v2.obt_inventory_positions AS
-          SELECT *, sm_store_id AS inventory_location_name FROM (VALUES
-            ('mapped','physical',true,true,7), ('mapped','unknown',false,true,50),
-            ('unmapped','unknown',false,true,3), ('unmapped','unknown',false,false,90))
-          t(sm_store_id, inventory_location_type, is_inventory_default_total_eligible,
-            is_inventory_quantity_eligible, inventory_quantity_available)
+          SELECT *, sm_store_id AS inventory_location_name, k AS sm_product_variant_key, k AS product_title,
+              now() AS inventory_snapshot_at FROM (VALUES
+            ('mapped','shopify','physical',true,true,7,'m'),
+            ('mapped','shopify','unknown',false,true,50,'x'),
+            ('classic','shopify','unknown',false,true,9,'good'),
+            ('classic','shopify','unknown',false,true,-2,'oversold'),
+            ('classic','shopify','unknown',false,true,0,'empty'),
+            ('classic','amazon','marketplace_virtual',false,false,90,'listing'))
+          t(sm_store_id, source_system, inventory_location_type, is_inventory_default_total_eligible,
+            is_inventory_quantity_eligible, inventory_quantity_available,k);
+          CREATE TABLE tenant_sm_transformed_v2.obt_order_lines AS SELECT 'classic' AS sm_store_id,
+            'oversold' AS sm_product_variant_key, 28 AS order_line_quantity, true AS is_order_sm_valid,
+            CURRENT_DATE - INTERVAL '1 day' AS order_processed_at_local_datetime;
         """)
-        for filters, expected in [({}, {"mapped": 7, "unmapped": 3}),
-                                  ({"store": "sm_store_id='unmapped'"}, {"unmapped": 3})]:
-            self.assertEqual({r["location"]: r["available_units"]
-                              for r in query(self.db, "inventory_locations", **filters)}, expected)
+        locations = query(self.db, "inventory_locations")
+        self.assertEqual({r["location"]: r["available_units"] for r in locations}, {"mapped": 7, "classic": 7})
+        classic = {"store": "sm_store_id='classic'"}
+        [stock] = query(self.db, "inventory_totals", **classic)
+        self.assertEqual((stock["available_units"], stock["eligible_positions"], stock["out_of_stock_positions"]), (7,3,2))
+        cover = {r["variant_key"]: r for r in query(self.db, "stock_cover", **classic)}
+        self.assertEqual((cover["oversold"]["available_units"], cover["oversold"]["cover_days"]), (-2,0))
+        self.assertIsNone(cover["empty"]["cover_days"])
 
     def test_renewal_stock_distinguishes_shortfall_zero_and_missing_matches(self):
         self.db.execute("""
@@ -323,7 +335,7 @@ class InstalledSql(unittest.TestCase):
             (1,'a','Covered'), (2,'b','Short'), (3,'c','Unobserved'), (4,NULL,'Old kit'), (5,NULL,'Old bag'))
           t(subscription_id, sm_product_variant_key, product_title);
           CREATE TABLE tenant_sm_transformed_v2.obt_inventory_positions AS
-          SELECT 'one' AS sm_store_id, 'physical' AS inventory_location_type, true AS is_inventory_default_total_eligible,
+          SELECT 'one' AS sm_store_id, 'shopify' AS source_system, 'physical' AS inventory_location_type, true AS is_inventory_default_total_eligible,
             true AS is_inventory_quantity_eligible, * FROM (VALUES ('a',8), ('b',0))
           t(sm_product_variant_key,inventory_quantity_available);
         """)
@@ -353,12 +365,42 @@ class InstalledSql(unittest.TestCase):
           CREATE TABLE tenant_sm_transformed_v2.dim_subscriptions AS SELECT * FROM (VALUES
             ('USD','ReCharge',true,false,false,100), ('USD','Medusa',true,false,false,80),
             ('GBP','Skio',true,false,false,50), ('EUR','ReCharge',true,true,false,70),
-            ('EUR','ReCharge',true,true,true,900))
+            ('EUR','ReCharge',true,true,true,900), ('CAD','Skio',true,true,false,20),
+            ('CAD','Skio',true,true,false,NULL), ('JPY','Skio',true,false,false,NULL))
           t(subscription_currency_code,platform,is_active,is_dunning,is_bundle_component,subscription_mrr)
         """)
         amounts = {r["currency"]: (r["monthly_run_rate"], r["at_risk_mrr"], r["excluded_bundles"])
                    for r in query(self.db, "mrr_exposure")}
-        self.assertEqual(amounts, {"USD": (180,None,0), "GBP": (50,0,0), "EUR": (70,70,1)})
+        self.assertEqual(amounts, {"USD": (180,None,0), "GBP": (50,0,0), "EUR": (70,70,1),
+                                   "CAD": (None,None,0), "JPY": (None,0,0)})
+
+    def test_first_renewal_requires_retained_payment_for_each_event(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.obt_subscription_charges AS
+          SELECT 'one' AS sm_store_id, 'UTC' AS reporting_timezone, *,
+                 ts::timestamptz AS charge_processed_at FROM (VALUES
+            ('free','a','first_order','2020-01-01',true,0), ('free','b','recurring','2020-01-30',true,0),
+            ('partial','c','first_order','2020-02-01',true,20), ('partial','d','recurring','2020-02-28',true,15),
+            ('full','e','first_order','2020-02-02',true,20), ('full','f','recurring','2020-02-27',true,0),
+            ('unsettled','g','first_order','2020-02-03',true,20), ('unsettled','h','recurring','2020-02-04',false,20))
+          t(subscriber_id,charge_id,charge_sequence,ts,is_settled_charge,charge_net_amount)
+        """)
+        [feb] = query(self.db, "first_renewal")
+        self.assertEqual((str(feb["signup_month"]), feb["eligible_people"], feb["renewed_people"], feb["renewal_pct"]),
+                         ("2020-02-01", 3, 1, 33.3))
+
+    def test_resolution_time_uses_seconds_and_excludes_invalid_durations(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.obt_customer_support_tickets AS
+          SELECT 'gorgias' AS source_system, 'Support' AS ticket_assignee_team_name,
+                 'email' AS ticket_communication_channel, TIMESTAMP '2020-10-13 01:00:00' AS ticket_closed_at_local_datetime,
+                 TIMESTAMP '2020-10-13 01:00:00' AS ticket_closed_at, created::timestamp AS ticket_created_at,
+                 4 AS ticket_csat_score, status AS ticket_status
+          FROM (VALUES ('2020-10-13 00:12:00','closed'), ('2020-10-13 01:02:00','closed'),
+                       (NULL,'closed'), ('2020-10-12 12:00:00','open')) t(created,status)
+        """)
+        [team] = query(self.db, "service_quality", date="true")
+        self.assertEqual((team["closed_count"], team["resolution_hours"], team["responses"]), (4, 0.8, 4))
 
     def test_age_bands_include_the_records_beyond_the_worklist(self):
         self.db.execute("""
@@ -395,7 +437,7 @@ class InstalledSql(unittest.TestCase):
                          {"Email", "No signals", "No primary channel", "Conflicting primary channels"})
         self.assertEqual({r["eligible_order_count"] for r in result}, {4})
         self.assertEqual([(r["attributed_orders"],r["share_of_orders_shown"]) for r in result], [(1,.25)]*4)
-        scope = {"date": "order_processed_at_local_datetime = DATE '2020-10-12'", "store": "sm_store_id = 'one'"}
+        scope = {"date": "selected_calendar.date = DATE '2020-10-12'", "store": "sm_store_id = 'one'"}
         [current] = query(self.db, "eligible_order_total", **scope)
         self.assertEqual(str(current.pop("end_date")), "2020-10-12")
         self.assertEqual(current, {"eligible_order_count": 4, "compare_eligible_order_count": None})
@@ -403,6 +445,54 @@ class InstalledSql(unittest.TestCase):
                         ('one','x',true,DATE '2020-10-11'),('one','x',true,DATE '2020-10-11'),
                         ('two','y',true,DATE '2020-10-11')""")
         self.assertEqual(query(self.db, "eligible_order_total", **scope)[0]["compare_eligible_order_count"], 1)
+
+    def test_sparse_periods_use_the_requested_dates_and_preserve_zero(self):
+        self.db.execute("""
+            CREATE TABLE tenant_sm_transformed_v2.obt_orders AS SELECT 'a' sm_store_id,
+                order_key sm_order_key, true is_order_sm_valid, day::date order_processed_at_local_datetime
+            FROM (VALUES ('only current','2020-10-15'),('prior one','2020-09-03'),
+                         ('prior two','2020-09-04')) orders(order_key, day);
+            CREATE TABLE tenant_sm_transformed_v2.rpt_subscriptions_performance_daily AS
+                SELECT 'a' sm_store_id, day::date date, 50 subscriptions_active, 1 subscriptions_new,
+                    0 subscriptions_cancelled, 0 subscriptions_cancelled_passive
+                FROM generate_series(DATE '2020-09-03', DATE '2020-10-27', INTERVAL 1 DAY) dates(day)
+        """)
+        dates = "selected_calendar.date BETWEEN DATE '2020-10-01' AND DATE '2020-10-28'"
+        [orders] = query(self.db, "eligible_order_total", date=dates)
+        self.assertEqual((str(orders["end_date"]), orders["eligible_order_count"], orders["compare_eligible_order_count"]),
+                         ("2020-10-28", 1, 2))
+        self.db.execute("UPDATE tenant_sm_transformed_v2.obt_orders SET is_order_sm_valid=false WHERE sm_order_key='only current'")
+        self.assertEqual(query(self.db, "eligible_order_total", date=dates)[0]["eligible_order_count"], 0)
+        self.db.execute("UPDATE tenant_sm_transformed_v2.obt_orders SET order_processed_at_local_datetime=DATE '2020-09-01' WHERE sm_order_key LIKE 'prior%'")
+        self.assertEqual(query(self.db, "eligible_order_total", date=dates)[0]["compare_eligible_order_count"], 0)
+        self.db.execute("INSERT INTO tenant_sm_transformed_v2.obt_orders VALUES ('new store','new',true,DATE '2020-10-22')")
+        self.assertIsNone(query(self.db, "eligible_order_total", date=dates)[0]["compare_eligible_order_count"])
+        self.assertEqual(query(self.db, "eligible_order_total", date=dates, store="sm_store_id='a'")[0]["compare_eligible_order_count"],0)
+        [all_time] = query(self.db, "eligible_order_total", date="TRUE")
+        self.assertEqual((str(all_time["end_date"]),all_time["compare_eligible_order_count"]),("2020-10-22",None))
+        starts = query(self.db, "subscription_period_comparison", date=dates)[0]
+        self.assertEqual((starts["selected_count"], starts["selected_dates"], starts["prior_count"]),
+                         (27, "2020-10-01 – 2020-10-28", None))
+        self.assertIsNone(query(self.db, "subscription_movement", date=dates)[0]["closing_active"])
+
+    def test_partial_backlog_observations_do_not_lower_totals(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.rpt_support_backlog_daily AS
+          SELECT sm_store_id, source_system, day::date snapshot_date, day::timestamp observed_at, open_count
+          FROM (VALUES ('a','gorgias','2020-10-12',2),('a','richpanel','2020-10-12',5),
+                       ('a','gorgias','2020-10-13',0),('b','gorgias','2020-10-12',1))
+                       o(sm_store_id,source_system,day,open_count);
+          CREATE TABLE tenant_sm_transformed_v2.rpt_fulfillment_backlog_daily AS
+          SELECT * EXCLUDE(source_system) FROM tenant_sm_transformed_v2.rpt_support_backlog_daily
+          WHERE source_system='gorgias'
+        """)
+        dates = "snapshot_date BETWEEN DATE '2020-10-12' AND DATE '2020-10-13'"
+        for key, expected in [("support_history", [(None,1,3),(8,3,3)]),
+                              ("fulfillment_history", [(None,1,2),(3,2,2)])]:
+            rows = query(self.db,key,date=dates)
+            self.assertEqual([(r["open_count"],r["observed_sources"],r["period_sources"]) for r in rows],expected)
+        single = query(self.db,"fulfillment_history",date=dates,store="sm_store_id='a'")
+        self.assertEqual([r["open_count"] for r in single],[0,2])
 
     def test_data_availability_offers_the_store_connector_only_for_confirmed_missing_data(self):
         from urllib.parse import parse_qs, urlsplit

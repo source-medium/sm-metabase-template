@@ -1,4 +1,6 @@
-SELECT snapshot_date, SUM(open_count) AS open_count, MAX(observed_at) AS observed_utc
-FROM `DATASET.rpt_support_backlog_daily`
-WHERE {{date}} [[AND {{store}}]]
-GROUP BY snapshot_date ORDER BY snapshot_date DESC
+WITH observations AS (
+  SELECT snapshot_date, sm_store_id, source_system, open_count, observed_at
+  FROM `DATASET.rpt_support_backlog_daily`
+  WHERE {{date}} [[AND {{store}}]]
+)
+-- @include daily_backlog

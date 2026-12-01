@@ -1,7 +1,7 @@
 WITH paid AS (
  SELECT sm_store_id, subscriber_id, charge_sequence, DATE(charge_processed_at, reporting_timezone) AS paid_day, reporting_timezone,
  ROW_NUMBER() OVER(PARTITION BY sm_store_id,subscriber_id ORDER BY charge_processed_at,charge_id) AS seq
- FROM `DATASET.obt_subscription_charges` WHERE TRUE [[AND {{store}}]] AND is_successful AND subscriber_id IS NOT NULL AND charge_processed_at IS NOT NULL
+ FROM `DATASET.obt_subscription_charges` WHERE TRUE [[AND {{store}}]] AND is_settled_charge AND charge_net_amount > 0 AND subscriber_id IS NOT NULL AND charge_processed_at IS NOT NULL
 ), firsts AS (
  SELECT sm_store_id, subscriber_id, paid_day, reporting_timezone FROM paid WHERE seq=1 AND DATE_ADD(LAST_DAY(paid_day),INTERVAL 90 DAY) < CURRENT_DATE(reporting_timezone)
 ), outcome AS (

@@ -191,7 +191,7 @@ const stockCover = products.map((product, i) => {
   const available = inventory.filter(row => row.sku === sku).reduce((sum, row) => sum + row.inventory_quantity_available, 0);
   const sold = [70, 32, 0, 19, 12][i];
   return {store_id: 'store-1', product, variant_key: 'Variant-' + (201 + i), available_units: available, sold_units: sold,
-    cover_days: sold ? Math.round(available * 280 / sold) / 10 : null, sales_status: sold ? 'Sales observed' : 'No recent sales'};
+    cover_days: sold ? Math.round(Math.max(available, 0) * 280 / sold) / 10 : null, sales_status: sold ? 'Sales observed' : 'No recent sales'};
 }).sort((a, b) => (a.cover_days ?? Infinity) - (b.cover_days ?? Infinity));
 const ticketArrivals = dates.map((day, i) => ({day, tickets_received: [11, 8, 14, 10, 17, 6, 4][i % 7] + Math.floor(i / 7)}));
 const ticketClosures = dates.map((day, i) => ({day, closed_count: [9, 13, 8, 16, 12, 5, 3][i % 7] + Math.floor(i / 7)}));
@@ -399,8 +399,8 @@ export const rows = {
       "last_credit": 42
     }
   ],
-  fulfillment_history: dates.map((snapshot_date,i) => ({snapshot_date,open_count:8 + i%5, observed_utc:snapshot_date+' 08:00:00 UTC'})),
-  support_history: dates.map((snapshot_date,i) => ({snapshot_date,open_count:12 + i%5, observed_utc:snapshot_date+' 08:00:00 UTC'})),
+  fulfillment_history: dates.map((snapshot_date,i) => ({snapshot_date,open_count:8 + i%5, observed_sources:1, period_sources:1, observed_utc:snapshot_date+' 08:00:00 UTC'})),
+  support_history: dates.map((snapshot_date,i) => ({snapshot_date,open_count:12 + i%5, observed_sources:1, period_sources:1, observed_utc:snapshot_date+' 08:00:00 UTC'})),
   shipping_speed: [
   {
     "created_week": "2026-10-19",
@@ -429,7 +429,7 @@ export const rows = {
     location, available_units: stock[i].reduce((total, n) => total + n, 0),
   })).sort((a, b) => b.available_units - a.available_units),
   inventory_totals: [{available_units: inventory.reduce((n, r) => n + r.inventory_quantity_available, 0),
-    out_of_stock_positions: inventory.filter(r => r.inventory_quantity_available === 0).length, latest_stock_day: new Intl.DateTimeFormat('en-GB', {day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})
+    out_of_stock_positions: inventory.filter(r => r.inventory_quantity_available <= 0).length, latest_stock_day: new Intl.DateTimeFormat('en-GB', {day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})
       .format(new Date(dates.at(-1) + 'T08:00:00Z')), eligible_positions: inventory.length}],
   fulfillment, fulfillment_age: ageBands(fulfillment), customer_service: tickets, service_age: ageBands(tickets),
   ticket_arrivals: ticketArrivals,

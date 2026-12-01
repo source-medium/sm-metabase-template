@@ -101,7 +101,7 @@ test('commerce preview summaries reconcile with the queues and series they descr
   const [stock] = rows.inventory_totals;
   assert.equal(stock.available_units, sum(rows.inventory_locations, 'available_units'));
   assert.equal(stock.available_units, sum(rows.inventory, 'inventory_quantity_available'));
-  assert.equal(stock.out_of_stock_positions, rows.inventory.filter(row => row.inventory_quantity_available === 0).length);
+  assert.equal(stock.out_of_stock_positions, rows.inventory.filter(row => row.inventory_quantity_available <= 0).length);
   assert.equal(stock.eligible_positions, rows.inventory.length);
   const [movement] = rows.subscription_movement;
   assert.equal(movement.period_starts, sum(rows.subscriptions, 'subscriptions_new'));

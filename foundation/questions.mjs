@@ -94,14 +94,15 @@ export const presets = [
 // requires, so the card is left out with the dashboard it opens.
 const SUBSCRIPTIONS_SOURCE = {rpt_subscriptions_performance_daily: ['sm_store_id', 'date', 'subscriptions_active', 'subscriptions_new',
       'subscriptions_cancelled','subscriptions_cancelled_passive']};
-const inventoryFields = ['sm_store_id', 'inventory_quantity_available', 'inventory_location_type',
+const inventoryFields = ['sm_store_id', 'source_system', 'inventory_quantity_available', 'inventory_location_type',
   'is_inventory_default_total_eligible', 'is_inventory_quantity_eligible'];
 const INVENTORY_SOURCE = {obt_inventory_positions: [...inventoryFields, 'sku', 'product_title', 'inventory_location_name',
   'inventory_snapshot_at', 'sm_inventory_position_key']};
 const FULFILLMENT_SOURCE = {rpt_shopify_order_fulfillment: ['sm_store_id', 'order_id', 'order_name', 'order_created_at',
       'order_product_titles_csv', 'order_fulfillment_status', 'fulfillable_quantity']};
 const CUSTOMER_SERVICE_SOURCE = {obt_customer_support_tickets: ['sm_store_id', 'sm_ticket_key', 'ticket_status', 'ticket_created_at','ticket_priority','ticket_assignee_full_name']};
-const ATTRIBUTION_SOURCE = {obt_orders: ['sm_store_id','sm_order_key','order_processed_at_local_datetime','is_order_sm_valid'], fct_order_attribution_signals: ['sm_store_id', 'sm_order_key', 'sm_marketing_channel', 'sm_utm_final_source_priority', 'order_processed_at_local_datetime']};
+const ELIGIBLE_ORDERS_SOURCE = {obt_orders: ['sm_store_id','sm_order_key','order_processed_at_local_datetime','is_order_sm_valid']};
+const ATTRIBUTION_SOURCE = {...ELIGIBLE_ORDERS_SOURCE, fct_order_attribution_signals: ['sm_store_id', 'sm_order_key', 'sm_marketing_channel', 'sm_utm_final_source_priority']};
 const START = [
   {key: 'start_summary', name: 'Executive summary', dashboard: 'dashboard:summary', table: SUMMARY},
   {key: 'start_performance', name: 'Performance tables', dashboard: 'dashboard:performance', table: SUMMARY},
@@ -401,7 +402,7 @@ export const questions = [
   {key: 'service_age', name: 'Open tickets by age', table: 'obt_customer_support_tickets', requires: CUSTOMER_SERVICE_SOURCE,
     display: 'row', settings: queueAgeChart('Tickets', 'Time open'),
     description: 'Age of the full open ticket backlog.', variants:[{key:'service_age_total',name:'Currently open tickets',display:'scalar',settings:neutralScalar('backlog_total')}]},
-  {key: 'subscription_movement', name: 'Subscription starts in period', table: 'rpt_subscriptions_performance_daily', date: 'date',
+  {key: 'subscription_movement', dateAlias: 'selected_calendar.date', name: 'Subscription starts in period', table: 'rpt_subscriptions_performance_daily', date: 'date',
     requires: SUBSCRIPTIONS_SOURCE,
     description: 'Subscription counts for the selected dates versus the preceding span of the same length. A comparison requires daily observations throughout the prior span.',
     display: 'smartscalar', settings: previousPeriod('period_starts'),
@@ -410,7 +411,7 @@ export const questions = [
       {key: 'opening_active', name: 'Opening active subscriptions', display: 'scalar', settings: neutralScalar('opening_active')},
       {key: 'closing_active', name: 'Closing active subscriptions', display: 'smartscalar',
         settings: {'scalar.field': 'closing_active', 'scalar.comparisons': [{id: 'opening', type: 'anotherColumn', column: 'opening_active', label: 'opening balance'}]}}]},
-  {key: 'subscription_period_comparison', name: 'Subscription activity vs. previous period',
+  {key: 'subscription_period_comparison', dateAlias: 'selected_calendar.date', name: 'Subscription activity vs. previous period',
     table: 'rpt_subscriptions_performance_daily', date: 'date', requires: SUBSCRIPTIONS_SOURCE,
     description: 'Subscription counts across the selected dates and the preceding range of equal length. Prior counts require daily observations. A change from zero has no percentage.',
     columns: {...headings({selected_count: 'Selected', prior_count: 'Prior', change_rate: 'Change', selected_dates: 'Selected dates', prior_dates: 'Previous dates'}),
@@ -453,8 +454,8 @@ export const questions = [
     display: 'row', settings: {'graph.dimensions': ['marketing_channel'], 'graph.metrics': ['attributed_orders'],
       'graph.x_axis.title_text': '', 'graph.y_axis.title_text': 'Orders', 'graph.show_values': true, series_settings: {attributed_orders: {title: 'Orders'}}}, description: 'All valid orders count once. Orders without signals, without a primary channel or with conflicting evidence remain visible.',
     variants: [{key: 'attribution_mix', name: 'Channel share', display: 'table', settings: showing(['marketing_channel', 'share_of_orders_shown', 'attributed_orders', 'eligible_order_count'], ['marketing_channel', 'share_of_orders_shown'])}]},
-  {key: 'eligible_order_total', name: 'Eligible orders in selected period', table: 'obt_orders', date: 'order_processed_at_local_datetime', requires: ATTRIBUTION_SOURCE,
-    description: 'Valid orders in the selected range and preceding range of equal length. A blank prior count means no order history was observed in that span.',
+  {key: 'eligible_order_total', dateAlias: 'selected_calendar.date', name: 'Eligible orders in selected period', table: 'obt_orders', date: 'order_processed_at_local_datetime', requires: ELIGIBLE_ORDERS_SOURCE,
+    description: 'Valid orders in the selected range and preceding range of equal length. A previous count requires order history before the selected start for every included store. A covered period with no qualifying orders shows zero.',
     columns: headings({eligible_order_count: 'Selected period', compare_eligible_order_count: 'Previous period'}),
     display: 'smartscalar', settings: previousPeriod('eligible_order_count')},
   {key: 'subscription_list', name: 'Recently created subscriptions', table: 'obt_subscriptions', date: 'subscription_created_at',
@@ -477,12 +478,12 @@ export const questions = [
     settings: {'table.column_formatting': [{...heat('rate')['table.column_formatting'][0], min_type: 'custom', min_value: 0, max_type: 'custom', max_value: 100, columns: ['month_1','month_2','month_3','month_6','month_12']}]}},
   {key: "cancel_reasons", name: "Why subscriptions ended", table: "obt_subscriptions", date: "subscription_cancelled_date",
     requires: {"obt_subscriptions": ["sm_store_id", "subscription_cancelled_date", "cancellation_reason", "product_title","variant_id", "order_interval_frequency", "order_interval_unit"]},
-    description: "Cancellations by recorded reason, product variant and billing cadence in the selected period. Unrecorded reasons stay visible. Save rates require cancellation-flow entries and outcomes.",
+    description: "Cancellations by recorded reason, product variant and billing cadence in the selected period. This breakdown includes subscriptions cancelled on their signup day. The movement totals exclude them. Unrecorded reasons stay visible. Save rates require cancellation-flow entries and outcomes.",
     settings: showing(["reason", "ended", "product", "variant", "cadence"]),
     columns: headings({"reason": "Cancellation reason", "product": "Product","variant":"Variant", "cadence": "Billing cadence", "ended": "Subscriptions ended"})},
   {key: "mrr_exposure", currencyBasis: "source", name: "Recurring revenue and payment risk", table: "dim_subscriptions",
     requires: {"dim_subscriptions": ["sm_store_id", "platform", "subscription_currency_code", "subscription_mrr", "is_dunning", "is_active", "is_bundle_component"]},
-    description: "Current monthly run rate by currency, excluding identified bundle components. The excluded count shows where bundle pricing needs reconciliation. Dunning shows payment recovery exposure when all active providers in the currency report a dunning signal.",
+    description: "Current monthly run rate by currency, excluding identified bundle components. A blank total means a contributing amount is unknown. The excluded count shows where bundle pricing needs reconciliation. Dunning shows payment recovery exposure when all active providers in the currency report a dunning signal.",
     settings: showing(["currency", "monthly_run_rate", "at_risk_mrr", "excluded_bundles"]),
     columns: headings({"currency": "Currency", "monthly_run_rate": "Active monthly run rate", "at_risk_mrr": "Monthly run rate in payment recovery", "excluded_bundles": "Excluded bundle components"})},
   {key: "collections", currencyBasis: "source", name: "Collected subscription revenue", table: "obt_subscription_charges", date: "charge_process_date",
@@ -496,8 +497,8 @@ export const questions = [
     settings: showing(["billing_state", "amount_due", "currency", "failure", "charge", "due", "retry"]),
     columns: headings({"billing_state": "Billing status", "charge": "Charge", "due": "Scheduled date", "currency": "Currency", "amount_due": "Charge amount", "failure": "Failure reason", "retry": "Next retry (UTC)"})},
   {key: "first_renewal", name: "First paid renewal within 90 days", table: "obt_subscription_charges",
-    requires: {"obt_subscription_charges": ["sm_store_id", "subscriber_id", "is_successful", "charge_processed_at", "charge_id", "charge_sequence", "reporting_timezone"]},
-    description: "Completed 90-day observation windows from the subscriber’s first successful charge. A second successful recurring Recharge charge within the window counts once. Subscribers without a stable ID are excluded.",
+    requires: {"obt_subscription_charges": ["sm_store_id", "subscriber_id", "is_settled_charge", "charge_net_amount", "charge_processed_at", "charge_id", "charge_sequence", "reporting_timezone"]},
+    description: "Completed 90-day observation windows from the subscriber’s first settled charge with positive net payment. A later recurring charge with a positive net payment within the window counts once. Zero-dollar and fully refunded charges are excluded. Subscribers without a stable ID are excluded.",
     settings: showing(["signup_month", "renewal_pct", "renewed_people", "eligible_people"]),
     columns: {...headings({"eligible_people": "Eligible subscribers", "renewed_people": "Paid renewal within 90 days", "renewal_pct": "Renewal (%)"}), signup_month: {column_title: "First payment month", date_style: "MMMM YYYY", date_abbreviate: true}}},
   {key: "cohort_value", currencyBasis: "source", name: "Collected value per acquired subscriber", table: "obt_subscription_charges",
@@ -516,8 +517,8 @@ export const questions = [
     settings: showing(["product", "stock_status", "short_units", "due_units", "available_units", "variant_key", "next_due", "store_id"]),
     columns: headings({"product": "Product", "variant_key": "Variant", "due_units": "Units due", "available_units": "Available units", "stock_status": "Stock check", "short_units": "Shortfall (units)", "next_due": "Next due"})},
   {key: "service_quality", name: "Resolution time and satisfaction by team", table: "obt_customer_support_tickets", date: "ticket_closed_at_local_datetime",
-    requires: {"obt_customer_support_tickets": ["sm_store_id", "ticket_closed_at_local_datetime", "source_system", "ticket_assignee_team_name", "ticket_communication_channel", "ticket_resolution_time_hours", "ticket_csat_score"]},
-    description: "Tickets closed during the selected period. Median elapsed resolution hours and average recorded CSAT by team and channel. Responses show the denominator for the score.",
+    requires: {"obt_customer_support_tickets": ["sm_store_id", "ticket_closed_at_local_datetime", "source_system", "ticket_assignee_team_name", "ticket_communication_channel", "ticket_status", "ticket_created_at", "ticket_closed_at", "ticket_csat_score"]},
+    description: "Tickets closed during the selected period. Median elapsed resolution hours for tickets with ordered creation and closure timestamps, and average recorded CSAT by team and channel. Responses show the denominator for the score.",
     settings: showing(["team", "resolution_hours", "csat", "source_system", "channel", "closed_count", "responses"]),
     columns: headings({"source_system": "Help desk", "team": "Team", "channel": "Channel", "closed_count": "Closed tickets", "resolution_hours": "Median resolution (h)", "csat": "Avg CSAT", "responses": "CSAT responses"})},
   {key: "closed_tickets", name: "Tickets closed by day", table: "obt_customer_support_tickets", date: "ticket_closed_at_local_datetime",
@@ -534,10 +535,10 @@ export const questions = [
     description: "Warehouse purchase-journey credit by marketing channel within the configured lookback (default 120 days). Date selection uses purchase date. Each model assigns its own eligible credit.",
     columns: headings({"channel": "Channel", "first_credit": "First touch", "last_credit": "Last touch"})},
   {key: 'fulfillment_history', name: 'Shopify-reported backlog by day', table: 'rpt_fulfillment_backlog_daily', date: 'snapshot_date',
-    requires: {rpt_fulfillment_backlog_daily: ['sm_store_id','snapshot_date','open_count','observed_at']}, description: 'Non-test, uncancelled orders Shopify marked unfulfilled or partially fulfilled at the observation time. This uses native Shopify order statuses. The current worklist also checks line-level eligibility. Each bar is a daily UTC observation. Missing days have no measurement.',
+    requires: {rpt_fulfillment_backlog_daily: ['sm_store_id','snapshot_date','open_count','observed_at']}, description: 'Non-test, uncancelled orders Shopify marked unfulfilled or partially fulfilled at the observation time. This uses native Shopify order statuses. The current worklist also checks line-level eligibility. A day is blank if any store observed in the selected period lacks an observation that day.',
     display: 'bar', settings: {'graph.dimensions': ['snapshot_date'], 'graph.metrics': ['open_count'], 'graph.x_axis.title_text': 'Snapshot date (UTC)', 'graph.y_axis.title_text': 'Open orders', series_settings: {open_count: {title: 'Open orders'}}}},
   {key: 'support_history', name: 'Open support tickets by day', table: 'rpt_support_backlog_daily', date: 'snapshot_date',
-    requires: {rpt_support_backlog_daily: ['sm_store_id','snapshot_date','open_count','observed_at']}, description: 'Open Gorgias and Richpanel tickets at observation time. Counts include the help desks observed that day. Each bar is a daily UTC observation. Missing days have no measurement.',
+    requires: {rpt_support_backlog_daily: ['sm_store_id','snapshot_date','open_count','observed_at','source_system']}, description: 'Open Gorgias and Richpanel tickets at observation time. A day is blank if any store and help desk observed in the selected period lacks an observation that day.',
     display: 'bar', settings: {'graph.dimensions': ['snapshot_date'], 'graph.metrics': ['open_count'], 'graph.x_axis.title_text': 'Snapshot date (UTC)', 'graph.y_axis.title_text': 'Open tickets', series_settings: {open_count: {title: 'Open tickets'}}}},
   {key: "shipping_speed", name: "Median fulfillment and transit times by week", table: "rpt_shopify_order_fulfillment", date: "order_created_at",
     requires: {"rpt_shopify_order_fulfillment": ["sm_store_id", "order_created_at", "first_fulfilled_at", "first_in_transit_at", "first_delivered_at"]},
@@ -633,6 +634,7 @@ export const outputFormats = {
   ended: 'count',
   excluded_bundles: 'count',
   first_time_people: 'count',
+  observed_sources: 'count', period_sources: 'count', recorded_count: 'count', observed_stores: 'count', current_orders: 'count', previous_orders: 'count',
   observed_deliveries: 'count',
   observed_ships: 'count',
   opened_count: 'count',
@@ -694,7 +696,7 @@ export const outputFormats = {
   ...Object.fromEntries(MONTHS.flatMap(m => [[`rate_month_${m}`, 'percent'], [`value_month_${m}`, 'currency']])),
 };
 /** Outputs that are labels, dates or identifiers rather than measures. */
-export const outputDimensions = ['selected_dates','prior_dates','latest_stock_day','stock_status','sales_status','is_open','snapshot_date','observed_utc','paid_day','variant','subscriber_cohort_month',"signup_month","reason","product","cadence","currency","billing_type","billing_state","charge","due","failure","retry","seq","renewed","variant_key","next_due","team","first_reply","created_week","channel_rank","signup_day",'report_data', 'status_detail', 'connect_action', 'connector_url', 'age_band', 'fulfillment_status', 'location', 'snapshot_utc', 'created_utc', 'availability', 'order_day', 'is_order_sm_valid', 'measure_period', 'display_value', 'date', 'month', 'day', 'period', 'period_start', 'first_date', 'last_date', 'item', 'measure', 'label',
+export const outputDimensions = ['is_valid','order_period','order_key','selected_dates','prior_dates','latest_stock_day','stock_status','sales_status','is_open','snapshot_date','observed_utc','paid_day','variant','subscriber_cohort_month',"signup_month","reason","product","cadence","currency","billing_type","billing_state","charge","due","failure","retry","seq","renewed","variant_key","next_due","team","first_reply","created_week","channel_rank","signup_day",'report_data', 'status_detail', 'connect_action', 'connector_url', 'age_band', 'fulfillment_status', 'location', 'snapshot_utc', 'created_utc', 'availability', 'order_day', 'is_order_sm_valid', 'measure_period', 'display_value', 'date', 'month', 'day', 'period', 'period_start', 'first_date', 'last_date', 'item', 'measure', 'label',
   'kind', 'mode', 'purchase_type', 'ad_platform', 'line', 'campaign_name', 'product_title', 'variant_title', 'product_key', 'product_id', 'variant_id', 'skus', 'cohort',
   'cohort_month', 'start_date', 'end_date', 'comparison_date', 'store_id', 'store_name', 'store_currency', 'brand_name', 'logo_url',
   'time_zone', 'latest_date', 'creative_id', 'creative_title', 'creative_body', 'call_to_action', 'ad_url', 'image_url', 'name',

@@ -67,7 +67,7 @@ delivers its tables, so a missing source never hides the others.
 | Attribution | Primary channel coverage for every eligible order plus first- and last-touch journey credit where available | `fct_order_attribution_signals` |
 | Data | Source availability per store, source freshness, the published metric catalog and the field dictionary | `sm_metadata` |
 
-Subscription activity shows the two date spans beside their counts. The previous period has the same length as the span between the first and last observed dates in the selection. The comparison uses the stores observed in the selection. The comparison stays blank if any of those stores lacks a daily observation in either span. The selected count still shows the observed total. A change from zero has no percentage.
+Subscription activity shows the two date spans beside their counts. The previous period immediately precedes the requested date range and has the same number of calendar days, including days without observations. The comparison uses the stores observed in the selection. The comparison stays blank if any of those stores lacks a daily observation in either span. The selected count still shows the observed total. A change from zero has no percentage.
 
 Select the store on any reporting tab to see the reporting sources it uses and their connector actions. **Data → Data availability by store** shows coverage across all modules. Missing sources appear first. Select **Connect subscription data**, for example, to open that store’s sources in the Urchin customer workspace. Metabase sets up tabs from the warehouse schema at installation. Selecting another store updates source status and hides questions that return no rows. Installed tabs stay in place.
 
@@ -291,4 +291,4 @@ See [SUPPORT.md](SUPPORT.md). Report security issues privately as described in
 
 [MIT](LICENSE).
 
-Daily backlog history starts on the first observed UTC day. Fulfillment history uses native Shopify header statuses for uncancelled, non-test orders. The current worklist also checks line eligibility. Support history uses observed open Gorgias and Richpanel tickets. A missing observation stays blank.
+Daily backlog history starts on the first observed UTC day. Fulfillment history uses native Shopify header statuses for uncancelled, non-test orders. The current worklist also checks line eligibility. Support history uses observed open Gorgias and Richpanel tickets. A daily total stays blank if any store (or any store and help-desk pair for support) observed during the selected range is missing on that day.

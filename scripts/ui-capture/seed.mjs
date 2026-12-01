@@ -68,6 +68,7 @@ export async function seed(origin, password) {
       if (tag.type === 'dimension') {
         const field = name === 'date' ? 'day' : name === 'store' ? 'store_id' : 'label';
         tag.dimension = ['field', sampleTable.fields.find(f => f.name === field).id, null];
+        delete tag.alias; // Seed questions read filter_values rather than the warehouse calendar CTE.
         if (name === 'store' && (recipe.key === 'module_availability' || recipe.coverageTables)) {
           clauses.push('[[AND EXISTS (SELECT 1 FROM filter_values WHERE {{store}} AND filter_values.store_id = sample_rows.sm_store_id)]]');
         } else if (name === 'store' && rows.module_availability.some(row => row.availability !== 'Available' && (row.table_name === recipe.table || Object.hasOwn(recipe.requires || {}, row.table_name)))) {
