@@ -46,7 +46,7 @@
     {
       "metric_name": "order_count_summary",
       "metric_label": "Order Count (Executive Summary)",
-      "metric_description": "Orders placed on the day, from executive summary: every order on the valid sales channels, including orders later cancelled or fully refunded. order_count counts valid orders only.",
+      "metric_description": "Orders placed on the day, from executive summary, on the valid sales channels (excluding gift-card-only orders, voided/cancelled Amazon orders, and $0-total orders when Exclude $0 Orders is enabled). Includes Shopify orders later cancelled or fully refunded unless Exclude $0 Orders drops them. order_count counts valid orders only.",
       "metric_type": "simple",
       "calculation": "SUM(order_count) WHERE [filter applied]",
       "has_filter": true,
@@ -60,7 +60,7 @@
     {
       "metric_name": "order_net_revenue",
       "metric_label": "Order Net Revenue",
-      "metric_description": "Gross revenue minus discounts and refunds, by order date. Each refund counts on its order's date, so past days change as refunds arrive. Valid orders only: voided, cancelled, draft and fully refunded orders are left out. For refunds on the day processed, use order_net_revenue_summary.",
+      "metric_description": "Gross revenue minus discounts and refunds, by order date. Each refund counts on its order's date, so past days change as refunds arrive. Valid orders only: valid sales channels, excluding voided, cancelled, uncollectible, draft and refunded payment statuses, fraud/declined cancellations, and $0 orders when Exclude $0 Orders is enabled. For refunds on the day processed, use order_net_revenue_summary.",
       "metric_type": "simple",
       "calculation": "SUM(order_net_revenue) WHERE [filter applied]",
       "has_filter": true,
@@ -74,7 +74,7 @@
     {
       "metric_name": "order_net_revenue_summary",
       "metric_label": "Net Revenue (Executive Summary)",
-      "metric_description": "Net revenue on the sales-report basis: sales on the order date and refunds on the day each was processed, so a refund never changes an earlier day (Shopify's Net sales basis). Covers every order on the valid sales channels, including orders later cancelled or fully refunded.",
+      "metric_description": "Net revenue on the sales-report basis: sales on the order date and refunds on the day each was processed, so a refund never changes an earlier day (Shopify's Net sales basis). Covers the valid sales channels, including Shopify orders later cancelled or fully refunded (except voided/cancelled Amazon orders, and $0-total orders when Exclude $0 Orders is enabled).",
       "metric_type": "simple",
       "calculation": "SUM(order_net_revenue) WHERE [filter applied]",
       "has_filter": true,
