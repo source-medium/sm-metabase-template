@@ -106,6 +106,15 @@ test('the model comparison reads the dataset the dictionary documents its journe
   assert.match(coverage, /STRUCT\('obt_purchase_journeys_with_mta_models' AS table_name, '[a-z0-9_]+' AS dataset_name, 'Customer journeys' AS report_data/);
 });
 
+test('the billing totals and queue both need every column their shared billing states read', () => {
+  const absent = foundationTables.map(table => table.name !== 'obt_subscription_charges' ? table
+    : {...table, fields: table.fields.filter(field => field.name !== 'charge_error_type')});
+  const missing = definitions(compileCatalog([...rows, ...paidRows], absent, options.dataset, documented(absent)), absent, sql, options);
+  const billing = ['Failed and scheduled charge totals', 'Upcoming charges and failed payments'];
+  assert.deepEqual(missing.unavailable.filter(item => billing.includes(item.name)),
+    billing.map(name => ({name, reason: 'obt_subscription_charges has no synced charge_error_type.'})));
+});
+
 test('availability lists every table a tab reads, and the Data tab every table any dashboard reads', () => {
   const nodes = full().nodes;
   const coverage = key => nodes.find(node => node.key === 'question:' + key).body(new Map()).dataset_query.native.query;

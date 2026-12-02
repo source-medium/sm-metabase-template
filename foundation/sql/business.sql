@@ -1,8 +1,11 @@
-WITH measures AS (
+WITH
+-- @include summary_selected
+measures AS (
   SELECT
     CASE {{grain}} WHEN 'week' THEN DATE_TRUNC(date, WEEK(MONDAY)) WHEN 'month' THEN DATE_TRUNC(date, MONTH) ELSE date END AS period_start,
-    MIN(date) AS first_date,
-    MAX(date) AS last_date,
+    -- The selected period, so an edge period is partial by the dates, not by which days have rows.
+    ANY_VALUE(selected.start_date) AS first_date,
+    ANY_VALUE(selected.end_date) AS last_date,
     COUNT(DISTINCT date) AS days_with_rows,
     SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), order_net_revenue, 0)) AS net_revenue,
     SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), order_count, 0)) AS summary_orders,
@@ -18,8 +21,9 @@ WITH measures AS (
     SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), new_customer_order_count, 0)) AS new_orders,
     SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), repeat_customer_order_net_revenue, 0)) AS repeat_revenue,
     SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), repeat_customer_order_count, 0)) AS repeat_orders
-  FROM `DATASET.rpt_executive_summary_daily`
-  WHERE {{date}} [[AND {{channel}}]] [[AND {{store}}]]
+  -- The Date filter stays a constant predicate on the rows, so BigQuery prunes partitions.
+  FROM (SELECT * FROM `DATASET.rpt_executive_summary_daily` WHERE TRUE [[AND {{channel}}]] [[AND {{store}}]]) selected_calendar CROSS JOIN selected
+  WHERE {{date}}
   GROUP BY GROUPING SETS ((period_start), ())
 )
 SELECT

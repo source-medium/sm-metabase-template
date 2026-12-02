@@ -1,8 +1,5 @@
-WITH selected AS (
-  SELECT MIN(date) AS start_date, MAX(date) AS end_date
-  FROM `DATASET.rpt_ad_performance_daily`
-  WHERE {{date}} [[AND {{ad_platform}}]] [[AND {{store}}]] [[AND {{campaign}}]] [[AND {{campaign_id}}]] [[AND {{ad_set}}]] [[AND {{ad}}]]
-),
+WITH
+-- @include ads_selected
 -- @include periods
 spend AS (
   SELECT

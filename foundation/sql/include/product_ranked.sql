@@ -1,14 +1,7 @@
 -- Products or variants (Group by) of valid order lines in the selection and Compare with,
 -- with the Rank by value of each. Share of total is against every product, whatever a
 -- question then keeps. The question supplies WITH before this and selects from shared.
-selected AS (
-  SELECT
-    DATE(MIN(order_processed_at_local_datetime)) AS start_date,
-    DATE(MAX(order_processed_at_local_datetime)) AS end_date
-  FROM `DATASET.obt_order_lines`
-  WHERE is_order_sm_valid = TRUE
-    AND {{date}} [[AND {{channel}}]] [[AND {{store}}]]
-),
+-- @include order_lines_selected
 -- @include periods
 lines AS (
   SELECT
