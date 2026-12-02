@@ -44,7 +44,7 @@ export async function seed(origin, password) {
   let sampleTable;
   for (let attempt = 0; attempt < 30 && !sampleTable; attempt++) {
     const {tables} = await api('GET', 'database/' + database.id + '/metadata');
-    sampleTable = tables.find(t => t.name === 'filter_values' && t.fields?.length === 2);
+    sampleTable = tables.find(t => t.name === 'filter_values' && t.fields?.some(f => f.name === 'store_id'));
     if (!sampleTable) await new Promise(r => setTimeout(r, 500));
   }
   if (!sampleTable) throw new Error('Metabase did not sync the fixture filter fields.');
@@ -54,18 +54,27 @@ export async function seed(origin, password) {
   if (combined.layout.cards.length !== layouts.filter(d => d.combined !== false).flatMap(d => d.cards).length) throw new Error('Fixture catalog omitted foundation cards.');
   const ids = new Map();
   const cards = new Map();
-  for (const key of new Set(layouts.flatMap(d => d.cards.map(card => card.key)))) {
+  const emptySamples = new Set();
+  const dashboardNodes = nodes.filter(node => node.kind === 'dashboard');
+  const questionKeys = new Set(dashboardNodes.flatMap(node => node.layout.cards.map(card => card.key)));
+  for (const key of questionKeys) {
     const recipe = questions.find(q => [q, ...(q.variants || [])].some(v => 'question:' + v.key === key));
     const body = nodes.find(n => n.key === key).body(ids);
     const native = body.dataset_query.native;
     const tags = Object.fromEntries(Object.entries(native['template-tags']).filter(([, tag]) => tag.type !== 'snippet'));
-    // Preserve filter widgets and mappings. Their predicates accept any fixture row.
+    // Preserve filter widgets and mappings. Store predicates distinguish connected and missing commerce sources.
     const clauses = [];
     for (const [name, tag] of Object.entries(tags)) {
       if (tag.type === 'dimension') {
-        const field = name === 'date' ? 'day' : 'label';
+        const field = name === 'date' ? 'day' : name === 'store' ? 'store_id' : 'label';
         tag.dimension = ['field', sampleTable.fields.find(f => f.name === field).id, null];
-        clauses.push('[[AND (TRUE OR EXISTS (SELECT 1 FROM ' + quote(sampleTable.name) + ' WHERE {{' + name + '}}))]]');
+        delete tag.alias; // Seed questions read filter_values rather than the warehouse calendar CTE.
+        if (name === 'store' && (recipe.key === 'module_availability' || recipe.coverageTables)) {
+          clauses.push('[[AND EXISTS (SELECT 1 FROM filter_values WHERE {{store}} AND filter_values.store_id = sample_rows.sm_store_id)]]');
+        } else if (name === 'store' && rows.module_availability.some(row => row.availability !== 'Available' && (row.table_name === recipe.table || Object.hasOwn(recipe.requires || {}, row.table_name)))) {
+          // Each populated commerce result is from store-1; the second store exercises missing-source UX.
+          clauses.push("[[AND EXISTS (SELECT 1 FROM filter_values WHERE {{store}} AND store_id = 'store-1')]]");
+        } else clauses.push('[[AND (TRUE OR EXISTS (SELECT 1 FROM ' + quote(sampleTable.name) + ' WHERE {{' + name + '}}))]]');
       } else clauses.push('[[AND (TRUE OR CAST({{' + name + '}} AS text) IS NULL)]]');
     }
     native.query = 'SELECT * FROM (' + sampleQuery(recipe.key) + ') AS sample_rows WHERE TRUE\n' + clauses.join('\n');
@@ -77,9 +86,10 @@ export async function seed(origin, password) {
     }
     ids.set(key, card.id);
     cards.set(key, body);
+    if (!rows[recipe.key].length) emptySamples.add(card.id);
   }
   // Install each drill destination before the combined view that links to it.
-  for (const node of nodes.filter(node => node.kind === 'dashboard')) {
+  for (const node of dashboardNodes) {
     const {layout, cards: placements} = node.body(ids);
     const date = layout.parameters.find(parameter => parameter.id === 'date');
     if (date) date.default = '2026-10-01~2026-10-28';
@@ -97,6 +107,7 @@ export async function seed(origin, password) {
   if (saved.dashcards.length !== combined.layout.cards.length) throw new Error('Fixture lost dashboard cards.');
   const {uuid} = await api('POST', 'dashboard/' + dashboardId + '/public_link', {});
   return saved.tabs.map((tab, i) => ({route_id: tab.name.toLowerCase().replaceAll(' ', '-'), priority: i + 1, title: combined.layout.name,
-    tab: tab.name, count: saved.dashcards.filter(card => card.dashboard_tab_id === tab.id).length,
+    tab: tab.name, count: saved.dashcards.filter(card => card.dashboard_tab_id === tab.id &&
+      !(card.visualization_settings?.['card.hide_empty'] && emptySamples.has(card.card_id))).length,
     path: '/public/dashboard/' + uuid + '?tab=' + tab.id + '-' + encodeURIComponent(tab.name.toLowerCase().replaceAll(' ', '-'))}));
 }

@@ -56,7 +56,7 @@ test('metric cards carry the catalog\'s unit under the column Metabase names', (
 });
 
 test('every native output is a catalog metric, a declared unit or a dimension, and formats from it', () => {
-  const types = new Set(['STRING', 'INT64', 'FLOAT64', 'NUMERIC', 'BIGNUMERIC', 'DATE', 'DATETIME', 'TIMESTAMP', 'BOOL']);
+  const types = new Set(['STRING', 'BYTES', 'INT64', 'FLOAT64', 'NUMERIC', 'BIGNUMERIC', 'DATE', 'DATETIME', 'TIMESTAMP', 'BOOL']);
   for (const recipe of recipes) {
     const aliases = outputAliases(sql[recipe.key]).filter(a => !types.has(a));
     const classified = a => !!recipe.metrics?.[a] || a in outputFormats || outputDimensions.includes(a) ||
@@ -109,14 +109,28 @@ test('reporting currency reaches monetary measures, comparisons and variants at 
   }
 });
 
-test('every sample result column receives the currency only when its declared unit is money', () => {
+test('subscription amounts retain the row currency in a workspace reporting in another currency', () => {
+  const definition = define(compiled(), 'JPY');
+  for (const [key, columns] of Object.entries({mrr_exposure: ['monthly_run_rate', 'at_risk_mrr'],
+    collections: ['collected'], billing_queue: ['amount_due'], cohort_value: ['value_per_person']})) {
+    const body = card(definition, 'question:' + key);
+    assert.equal(setting(body, 'currency').column_title, 'Currency');
+    for (const column of columns) {
+      assert.equal(setting(body, column)?.currency, undefined, key + '.' + column);
+      assert.notEqual(setting(body, column)?.decimals, 0, 'the reporting currency must not round source amounts to yen');
+    }
+  }
+});
+
+test('every sample result column uses the reporting currency only for reporting-denominated money', () => {
   const catalog = compiled();
   const definition = define(catalog, 'EUR');
   for (const recipe of recipes) {
     const body = card(definition, 'question:' + recipe.key);
     for (const column of Object.keys(sampleRows[recipe.key][0] ?? emptyTypes[recipe.key])) {
       const unit = outputFormat(recipe, column, catalog.metrics);
-      assert.equal(setting(body, column)?.currency, unit === 'currency' ? 'EUR' : undefined, recipe.key + '.' + column);
+      const carriesCurrency = Object.hasOwn(sampleRows[recipe.key][0] ?? emptyTypes[recipe.key], 'currency');
+      assert.equal(setting(body, column)?.currency, unit === 'currency' && !carriesCurrency ? 'EUR' : undefined, recipe.key + '.' + column);
     }
   }
 });

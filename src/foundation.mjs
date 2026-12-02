@@ -31,7 +31,9 @@ export function foundationSql() {
       try { sql = read(`../foundation/sql/${question.key}.sql`); }
       catch { throw new Error(`Missing foundation/sql/${question.key}.sql.`); }
     }
-    return [question.key, expand(sql, question.key)];
+    const expanded = expand(sql, question.key);
+    // Portfolio questions compare the store roster in one view. Their coverage uses that same scope.
+    return [question.key, question.coverageTables && question.several ? expanded.replace('[[AND {{store}}]]', '') : expanded];
   }));
 }
 
@@ -64,6 +66,7 @@ function clickSettings(card, parameters, layouts, ids) {
 // standalone dashboards, never copied; the combined dashboard shows every filter they show.
 // A `combined: false` dashboard (Start here) stays on its own: its links open other
 // dashboards, which Metabase does not follow from a public link of the combined one.
+// Its cards keep Metabase's "No results": hiding an empty card applies on its own dashboard only.
 function combine(available, options) {
   const layouts = available.filter(layout => layout.combined !== false);
   const tabs = [];
@@ -71,7 +74,7 @@ function combine(available, options) {
   for (const layout of layouts) {
     const offset = tabs.length;
     tabs.push(...(layout.tabs.length ? layout.tabs : [layout.label]));
-    cards.push(...layout.cards.map(card => ({...card, tab: offset + (card.tab ?? 0)})));
+    cards.push(...layout.cards.map(({hideWhenEmpty: _hideWhenEmpty, ...card}) => ({...card, tab: offset + (card.tab ?? 0)})));
   }
   const ids = new Set(layouts.flatMap(layout => layout.parameters.map(p => p.id)));
   return {...combinedDashboard, parameters: dashboardParameters(ids, options), tabs, cards};
@@ -105,9 +108,20 @@ export function missingSource(question, tables, dataset) {
   return null;
 }
 
+/**
+ * The dataset the data dictionary documents the `experimental` questions' tables in (the tenant's
+ * experimental dataset), or null when it documents none of them, or them in several datasets.
+ */
+export function experimentalDataset(dictionary) {
+  const tables = new Set(questions.filter(question => question.experimental).map(question => question.table));
+  const datasets = [...new Set(dictionary.filter(row => tables.has(row.table_name)).map(row => row.dataset_name))];
+  return datasets.length === 1 ? datasets[0] : null;
+}
+
 // Definition factories use the destination's own IDs. No exported Metabase IDs.
 export function definitions(catalog, tables, sql, options) {
-  const cardOptions = {...options, money: reportingMoney(options.reportingCurrency)};
+  const hasRosterCalendar = !missingSource({table: 'dim_stores', requires: {dim_stores: ['sm_store_id','store_timezone']}}, tables, options.dataset);
+  const cardOptions = {...options, tables, hasRosterCalendar, money: reportingMoney(options.reportingCurrency)};
   const nodes = [];
   const unavailable = [...catalog.unavailable];
   for (const model of catalog.models) nodes.push({key: model.key, kind: 'card', dependencies: [],
@@ -127,7 +141,8 @@ export function definitions(catalog, tables, sql, options) {
   // limitation to report, just nothing to compare.
   const shown = item => !(item.several && options.singleStore);
   for (const question of questions.filter(shown)) {
-    const dataset = question.metadata ? options.metadataDataset : options.dataset;
+    const dataset = question.metadata ? options.metadataDataset : question.experimental ? options.experimentalDataset : options.dataset;
+    if (!dataset) { unavailable.push({name: question.name, reason: 'Source table is not published in this warehouse.'}); continue; }
     const table = tables.find(t => t.schema === dataset && t.name === question.table && t.active !== false);
     const missing = missingSource(question, tables, dataset);
     if (missing) { unavailable.push({name: question.name, reason: missing}); continue; }
@@ -152,13 +167,21 @@ export function definitions(catalog, tables, sql, options) {
   // nothing is left. It shows the filters its cards consume.
   const available = [];
   for (const layout of dashboards(options).filter(shown)) {
-    const kept = layout.cards.filter(c => uses.has(c.key) && (!c.opens || available.some(a => a.key === c.opens)))
-      .map(({opens: _opens, ...card}) => card);
+    const usable = layout.cards.filter(c => uses.has(c.key) && (!c.opens || available.some(a => a.key === c.opens)));
+    const reportTabs = new Set(usable.filter(card => !card.coverageOnly).map(card => card.tab));
+    const kept = usable.filter(card => !card.coverageOnly || reportTabs.has(card.tab))
+      .map(({opens: _opens, coverageOnly: _coverageOnly, ...card}) => card);
     if (!kept.length) { unavailable.push({name: layout.name, reason: 'None of its questions are available.'}); continue; }
     const tabs = layout.tabs.filter((_, i) => kept.some(c => c.tab === i));
     const cards = kept.map(c => c.tab === null ? c : {...c, tab: tabs.indexOf(layout.tabs[c.tab])});
     available.push({...layout, tabs, cards, parameters: dashboardParameters(new Set(cards.flatMap(c => [...uses.get(c.key)])), options)});
   }
+  // A tab's data availability question exists for its dashboard card, so a tab left without
+  // reports installs none: no orphan question, and nothing on the Overview without its source.
+  const placed = new Set(available.flatMap(layout => layout.cards.map(card => card.key)));
+  const unplaced = new Set(questions.filter(question => question.coverageTables).map(question => `question:${question.key}`)
+    .filter(key => !placed.has(key)));
+  for (let index = nodes.length - 1; index >= 0; index--) if (unplaced.has(nodes[index].key)) nodes.splice(index, 1);
   const layouts = [...available, ...(available.length ? [combine(available, options)] : [])]
     .map(layout => placeFilters(layout, uses));
   for (const [index, layout] of layouts.entries()) {
@@ -167,8 +190,8 @@ export function definitions(catalog, tables, sql, options) {
     // Apply follows this order, so a dashboard a click opens must already have its ID.
     if (targets.some(key => layouts.findIndex(l => l.key === key) >= index)) throw new Error(`${layout.key} links to a later dashboard.`);
     nodes.push({key: layout.key, kind: 'dashboard', dependencies: [...layout.cards.map(c => c.key), ...targets], layout,
-      body: ids => ({layout, cards: layout.cards.map(({clicks, ...c}) => ({...c, card_id: ids.get(c.key) || 0,
-        visualization_settings: clickSettings({clicks}, layout.parameters, layouts, ids)}))})});
+      body: ids => ({layout, cards: layout.cards.map(({clicks, hideWhenEmpty, ...c}) => ({...c, card_id: ids.get(c.key) || 0,
+        visualization_settings: {...clickSettings({clicks}, layout.parameters, layouts, ids), ...(hideWhenEmpty ? {'card.hide_empty': true} : {})}}))})});
   }
   return {nodes, unavailable};
 }

@@ -59,13 +59,16 @@ function titleOf(name) {
 
 // The filters the SQL names become its template tags: a field filter on a column of the
 // question's own table, or a value the SQL reads.
+// A `dateField` types the Date filter from a DATE column of another table in the dataset.
 function templateTags(recipe, sql, options, table) {
   const tags = {};
   for (const filter of filtersIn(sql, options)) {
     const common = {id: filter.id, name: filter.id, 'display-name': filter.name, required: !!filter.required};
-    const name = filter.column === 'date' ? recipe.date : filter.column;
-    const column = name && table.fields.find(f => f.name === name && f.active !== false);
-    if (name && !column) throw new Error(`Missing ${recipe.table} filter column ${name}.`);
+    const typed = filter.id === 'date' && recipe.dateField;
+    const source = typed ? options.tables?.find(t => t.schema === options.dataset && t.name === typed.table && t.active !== false) : table;
+    const name = typed ? typed.column : filter.column === 'date' ? recipe.date : filter.column;
+    const column = name && source?.fields.find(f => f.name === name && f.active !== false);
+    if (name && !column) throw new Error(`Missing ${typed ? typed.table : recipe.table} filter column ${name}.`);
     if (filter.variable) {
       // A variable takes one value; its dashboard filter keeps Metabase's list form.
       const value = Array.isArray(filter.default) ? filter.default[0] : filter.default;
@@ -73,19 +76,58 @@ function templateTags(recipe, sql, options, table) {
       continue;
     }
     tags[filter.id] = {...common, type: 'dimension', dimension: field(column), 'widget-type': filter.type,
+      ...(filter.id === 'date' && recipe.dateAlias ? {alias: recipe.dateAlias} : {}),
       ...(filter.default === undefined ? {} : {default: filter.default})};
   }
   return tags;
 }
 
-export function nativeCard(recipe, sql, options, table, metrics = []) {
+// The question's SQL before Metabase fills its filters: the store calendar, the mandatory store
+// and money text, still naming its datasets by placeholder.
+function preparedSql(recipe, sql, options) {
+  // Older rows can have an invalid reporting zone. A fallback belongs to the row's
+  // store, including when the merchant switches the default Store filter.
+  if (sql.includes('STORE_CALENDAR_ROSTER')) {
+    const roster = options.hasRosterCalendar
+      ? `SELECT sm_store_id, IF(MIN(store_timezone) = MAX(store_timezone), MIN(store_timezone), NULL) AS roster_timezone,
+         SAFE.DATE(CURRENT_TIMESTAMP(), IF(MIN(store_timezone) = MAX(store_timezone), MIN(store_timezone), NULL)) AS roster_today
+         FROM \`DATASET.dim_stores\` GROUP BY sm_store_id`
+      : 'SELECT CAST(NULL AS STRING) AS sm_store_id, CAST(NULL AS STRING) AS roster_timezone, CAST(NULL AS DATE) AS roster_today WHERE FALSE';
+    sql = sql.replaceAll('STORE_CALENDAR_ROSTER', '(' + roster + ')')
+      .replaceAll('STORE_LOCAL_TODAY', 'COALESCE(SAFE.DATE(CURRENT_TIMESTAMP(), reporting_timezone), roster_today)');
+  }
   if (options.store) {
     // Keep the store predicate mandatory even when the question is opened outside a
     // dashboard. Source tables are unaliased, including metadata questions.
-    const dataset = recipe.metadata ? 'METADATA' : 'DATASET';
+    const dataset = recipe.metadata ? 'METADATA' : recipe.experimental ? 'EXPERIMENTAL' : 'DATASET';
     sql = sql.replaceAll('[[AND {{store}}]]', `AND \`${dataset}.${recipe.table}\`.sm_store_id = {{store}}`);
   }
-  sql = formatMoneyText(sql, options.money);
+  // Original amounts have a currency column per row, including in stores with one reporting currency.
+  return formatMoneyText(sql, recipe.currencyBasis === 'source' ? null : options.money);
+}
+
+// Metabase's comparison number throws when rows exist but the selected value
+// is null (for example, revenue / order with no orders), and a plain number card
+// shows a blank. Keep undefined ratios undefined and return no rows so Metabase
+// uses its normal empty state. Zero is still a valid value, and comparison
+// columns retain their original values. The placeholders become the warehouse's datasets.
+function finalQuery(recipe, sql, options) {
+  if (['smartscalar', 'scalar'].includes(recipe.display) && recipe.settings?.['scalar.field']) {
+    const column = recipe.settings['scalar.field'].replaceAll('\\', '\\\\').replaceAll('`', '\\`');
+    sql = `SELECT * FROM (\n${sql.trim().replace(/;$/, '')}\n) AS number_card\nWHERE number_card.\`${column}\` IS NOT NULL\n`;
+  }
+  // A warehouse whose dictionary documents no experimental dataset installs no question that reads one;
+  // its coverage rows then match nothing, whichever dataset they name.
+  return sql.replaceAll('METADATA', options.metadataDataset).replaceAll('DATASET', options.dataset)
+    .replaceAll('EXPERIMENTAL', options.experimentalDataset ?? options.dataset).replaceAll('REPORTING_TIME_ZONE', options.timeZone ?? 'UTC');
+}
+
+/** The query a question installs with, its template tags unfilled (scripts/verify-sql.mjs fills them). */
+export const installedQuery = (recipe, sql, options) => finalQuery(recipe, preparedSql(recipe, sql, options), options);
+
+export function nativeCard(recipe, sql, options, table, metrics = []) {
+  sql = preparedSql(recipe, sql, options);
+  const reportingCurrency = recipe.currencyBasis === 'source' ? null : options.money;
   const tags = templateTags(recipe, sql, options, table);
   const aliases = outputAliases(sql);
   // Keep legacy settings for the global title list. Currency belongs to this
@@ -98,25 +140,15 @@ export function nativeCard(recipe, sql, options, table, metrics = []) {
   const referenced = new Set([...declared, ...identifiers, ...wildcardFields]);
   const column_settings = Object.fromEntries([...new Set([...Object.keys(columnTitles), ...declared, ...aliases])].flatMap(name => {
     const title = titleOf(name);
-    const money = referenced.has(name) ? options.money : null;
+    const money = referenced.has(name) ? reportingCurrency : null;
     const settings = {...(title ? {column_title: title} : {}), ...columnSettings(outputFormat(recipe, name, metrics), money),
       ...recipe.columns?.[name]};
     return Object.keys(settings).length ? [[JSON.stringify(['name', name]), settings]] : [];
   }));
-  // Metabase's comparison number throws when rows exist but the selected value
-  // is null (for example, revenue / order with no orders), and a plain number card
-  // shows a blank. Keep undefined ratios undefined and return no rows so Metabase
-  // uses its normal empty state. Zero is still a valid value, and comparison
-  // columns retain their original values.
-  if (['smartscalar', 'scalar'].includes(recipe.display) && recipe.settings?.['scalar.field']) {
-    const column = recipe.settings['scalar.field'].replaceAll('\\', '\\\\').replaceAll('`', '\\`');
-    sql = `SELECT * FROM (\n${sql.trim().replace(/;$/, '')}\n) AS number_card\nWHERE number_card.\`${column}\` IS NOT NULL\n`;
-  }
   return {name: recipe.name, type: 'question', display: recipe.display || 'table', parameters: [],
     description: recipe.description, visualization_settings: {column_settings, ...(recipe.settings || {})},
     dataset_query: {database: options.database, type: 'native', native: {
-      query: sql.replaceAll('METADATA', options.metadataDataset).replaceAll('DATASET', options.dataset)
-        .replaceAll('REPORTING_TIME_ZONE', options.timeZone ?? 'UTC'), 'template-tags': tags}}};
+      query: finalQuery(recipe, sql, options), 'template-tags': tags}}};
 }
 
 export const snippetName = (metric, options) => `SM ${scopeFor(options).slice(0, 8)} ${metric}`;
