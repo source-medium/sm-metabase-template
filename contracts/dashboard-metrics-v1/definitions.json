@@ -46,7 +46,7 @@
     {
       "metric_name": "order_count_summary",
       "metric_label": "Order Count (Executive Summary)",
-      "metric_description": "Orders placed on the day, from executive summary, on the valid sales channels (excluding gift-card-only orders, voided/cancelled Amazon orders, and $0-total orders when Exclude $0 Orders is enabled). Includes Shopify orders later cancelled or fully refunded unless Exclude $0 Orders drops them. order_count counts valid orders only.",
+      "metric_description": "Orders placed on the day, from executive summary, on the valid sales channels. Includes Shopify orders later cancelled or fully refunded. Leaves out gift-card-only orders, cancelled Amazon orders, pending Amazon orders on stores set to exclude them, and, when Exclude $0 Orders is on, orders that net to $0, which can include fully refunded ones. order_count counts valid orders only.",
       "metric_type": "simple",
       "calculation": "SUM(order_count) WHERE [filter applied]",
       "has_filter": true,
@@ -74,7 +74,7 @@
     {
       "metric_name": "order_net_revenue_summary",
       "metric_label": "Net Revenue (Executive Summary)",
-      "metric_description": "Net revenue on the sales-report basis: sales on the order date and refunds on the day each was processed, so a refund never changes an earlier day (Shopify's Net sales basis). Covers the valid sales channels, including Shopify orders later cancelled or fully refunded (except voided/cancelled Amazon orders, and $0-total orders when Exclude $0 Orders is enabled).",
+      "metric_description": "Net revenue on the sales-report basis: sales on the order date and refunds on the day each was processed, so a refund never changes an earlier day (Shopify's Net sales basis). Covers the valid sales channels, including Shopify orders later cancelled or fully refunded. Leaves out cancelled Amazon orders, pending Amazon orders on stores set to exclude them, and, when Exclude $0 Orders is on, Shopify orders that net to $0.",
       "metric_type": "simple",
       "calculation": "SUM(order_net_revenue) WHERE [filter applied]",
       "has_filter": true,
