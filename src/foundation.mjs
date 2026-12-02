@@ -176,6 +176,12 @@ export function definitions(catalog, tables, sql, options) {
     const cards = kept.map(c => c.tab === null ? c : {...c, tab: tabs.indexOf(layout.tabs[c.tab])});
     available.push({...layout, tabs, cards, parameters: dashboardParameters(new Set(cards.flatMap(c => [...uses.get(c.key)])), options)});
   }
+  // A tab's data availability question exists for its dashboard card, so a tab left without
+  // reports installs none: no orphan question, and nothing on the Overview without its source.
+  const placed = new Set(available.flatMap(layout => layout.cards.map(card => card.key)));
+  const unplaced = new Set(questions.filter(question => question.coverageTables).map(question => `question:${question.key}`)
+    .filter(key => !placed.has(key)));
+  for (let index = nodes.length - 1; index >= 0; index--) if (unplaced.has(nodes[index].key)) nodes.splice(index, 1);
   const layouts = [...available, ...(available.length ? [combine(available, options)] : [])]
     .map(layout => placeFilters(layout, uses));
   for (const [index, layout] of layouts.entries()) {

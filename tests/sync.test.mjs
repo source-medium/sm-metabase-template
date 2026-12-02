@@ -354,6 +354,18 @@ test('unavailable optional sources leave out only their cards and empty tabs', a
   assert.ok(!empty.nodes.some(n => n.key === 'dashboard:foundation'));
 });
 
+// The hosted provisioner's contract installs nothing on the Overview without its source.
+test('a tab left without reports installs no data availability question', () => {
+  const coverage = new Set(questions.filter(question => question.coverageTables).map(question => 'question:' + question.key));
+  const installedWith = sources => definitions(compileCatalog([...rows, ...paidRows], sources, options.dataset, documented(sources)),
+    sources, sql, options).nodes;
+  assert.ok(installedWith(foundationTables).some(node => node.key === 'question:summary_tab_0_source_coverage'));
+  const nodes = installedWith(foundationTables.filter(table => table.name !== 'rpt_executive_summary_daily'));
+  assert.ok(!nodes.some(node => node.key === 'question:summary_tab_0_source_coverage'));
+  const placed = new Set(nodes.filter(node => node.kind === 'dashboard').flatMap(node => node.layout.cards.map(card => card.key)));
+  assert.deepEqual(nodes.filter(node => coverage.has(node.key) && !placed.has(node.key)).map(node => node.key), []);
+});
+
 test('adding optional foundation tabs preserves existing dashboard, tab and placement IDs', async () => {
   const m = fakeMetabase(); const initial = define();
   const installed = await applyPlan(m.api, initial, options, await plan(m.api, initial));
