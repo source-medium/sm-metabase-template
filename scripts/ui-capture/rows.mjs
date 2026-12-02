@@ -2,7 +2,7 @@
 // units and visualization settings. These rows never run the foundation's BigQuery SQL.
 import published from '../../contracts/dashboard-metrics-v1/definitions.json' with {type: 'json'};
 import {tables, columnFormats} from '../../tests/fixtures.mjs';
-import {questions, presetRows} from '../../foundation/questions.mjs';
+import {questions, presetRows, SOURCES} from '../../foundation/questions.mjs';
 
 function commerce(net_revenue, summary_orders, ad_spend, sessions) {
   return {net_revenue, summary_orders, net_revenue_per_summary_order: net_revenue / summary_orders,
@@ -190,8 +190,11 @@ const stockCover = products.map((product, i) => {
   const sku = 'SKU-' + (201 + i);
   const available = inventory.filter(row => row.sku === sku).reduce((sum, row) => sum + row.inventory_quantity_available, 0);
   const sold = [70, 32, 0, 19, 12][i];
-  return {store_id: 'store-1', product, variant_key: 'Variant-' + (201 + i), available_units: available, sold_units: sold,
-    cover_days: sold ? Math.round(Math.max(available, 0) * 280 / sold) / 10 : null, sales_status: sold ? 'Sales observed' : 'No recent sales'};
+  const other = [4, 0, 6, 0, 0][i];
+  return {store_id: 'store-1', product, variant: ['Natural', 'Black', 'Sand', 'Grey', 'Olive'][i], variant_key: 'Variant-' + (201 + i),
+    available_units: available, sold_units: sold, other_source_units: other,
+    cover_days: sold ? Math.round(Math.max(available, 0) * 280 / sold) / 10 : null,
+    sales_status: sold ? 'Sales observed' : other ? 'Sold only through other sources' : 'No recent sales'};
 }).sort((a, b) => (a.cover_days ?? Infinity) - (b.cover_days ?? Infinity));
 const ticketArrivals = dates.map((day, i) => ({day, tickets_received: [11, 8, 14, 10, 17, 6, 4][i % 7] + Math.floor(i / 7)}));
 const ticketClosures = dates.map((day, i) => ({day, closed_count: [9, 13, 8, 16, 12, 5, 3][i % 7] + Math.floor(i / 7)}));
@@ -204,10 +207,12 @@ const fulfillment = [109, 88, 75, 65, 52, 41, 34, 28, 23, 18, 12, 9, 6, 4].map((
 const tickets = [96, 77, 68, 52, 45, 35, 32, 21, 17, 14, 11, 8, 7, 3, 2].map((age_hours, i) => ({
   sm_ticket_key: 'TKT-' + (1480 + i), ticket_status: 'Open', age_hours, ticket_priority:i%4===0?'High':'Normal',ticket_assignee_full_name:i%3===0?'Customer care':'Returns',
 }));
+// Like the SQL, only bands with open records appear.
 function ageBands(queue) {
-  return ['Under 1 day', '1–2 days', '2–3 days', '3+ days'].map((age_band, i) => ({
-    age_band, backlog_total:queue.length, queue_records: queue.filter(row => Math.min(3, Math.floor(row.age_hours / 24)) === i).length,
-  }));
+  const bands = [[24, 'Under 1 day'], [48, '1–2 days'], [72, '2–3 days'], [168, '3–7 days'], [720, '7–30 days'], [2160, '30–90 days'], [Infinity, '90+ days']];
+  return bands.map(([limit, age_band], i) => ({age_band, backlog_total: queue.length,
+    queue_records: queue.filter(row => row.age_hours < limit && row.age_hours >= (bands[i - 1]?.[0] ?? 0)).length}))
+    .filter(row => row.queue_records);
 }
 const channelOrders = [['Paid search', 231], ['Email', 189], ['Organic search', 156], ['Direct', 124], ['Paid social', 86], ['No primary channel', 12],['No signals',10],['Conflicting primary channels',4]];
 const attributedOrders = channelOrders.reduce((total, [, orders]) => total + orders, 0);
@@ -220,7 +225,7 @@ export const rows = {
   })),
   "subscriber_cohorts": [
     {
-      "signup_month": "2026-08-01",
+      "signup_month": "August 2026",
       "people": 125,
       "month_1": 88,
       "month_2": null,
@@ -229,7 +234,7 @@ export const rows = {
       "month_12": null
     },
     {
-      "signup_month": "2026-07-01",
+      "signup_month": "July 2026",
       "people": 132,
       "month_1": 86,
       "month_2": 79,
@@ -238,7 +243,7 @@ export const rows = {
       "month_12": null
     },
     {
-      "signup_month": "2026-06-01",
+      "signup_month": "June 2026",
       "people": 120,
       "month_1": 90,
       "month_2": 82,
@@ -246,19 +251,19 @@ export const rows = {
       "month_6": null,
       "month_12": null
     },
-    {signup_month: "2025-09-01", people: 100, month_1: 90, month_2: 85, month_3: 81, month_6: 70, month_12: 61}
+    {signup_month: "September 2025", people: 100, month_1: 90, month_2: 85, month_3: 81, month_6: 70, month_12: 61}
   ],
   "cancel_reasons": [
     {
       "reason": "Too much product",
       "product": "Everyday tote",
-      "variant":"Standard","cadence": "1 month",
+      "variant":"SKU-201","cadence": "1 month",
       "ended": 19
     },
     {
       "reason": "Reason unknown",
       "product": "Linen set",
-      "variant":"Standard","cadence": "2 months",
+      "variant":"SKU-203","cadence": "2 months",
       "ended": 9
     }
   ],
@@ -266,6 +271,7 @@ export const rows = {
     {
       "currency": "USD",
       "monthly_run_rate": 14250,
+      "unknown_mrr_subscriptions": 1,
       "at_risk_mrr": 575,
       "excluded_bundles": 2
     }
@@ -283,6 +289,10 @@ export const rows = {
       "settlements": 70,
       "collected": 3620
     }
+  ],
+  billing_totals: [
+    {billing_state: 'Failed', currency: 'USD', charges: 12, amount_due: 486},
+    {billing_state: 'Scheduled', currency: 'USD', charges: 164, amount_due: 5740},
   ],
   "billing_queue": [
     {
@@ -306,13 +316,13 @@ export const rows = {
   ],
   "first_renewal": [
     {
-      "signup_month": "2026-06-01",
+      "signup_month": "June 2026",
       "eligible_people": 130,
       "renewed_people": 101,
       "renewal_pct": 77.7
     },
     {
-      "signup_month": "2026-05-01",
+      "signup_month": "May 2026",
       "eligible_people": 120,
       "renewed_people": 99,
       "renewal_pct": 82.5
@@ -321,14 +331,14 @@ export const rows = {
   "cohort_value": [
     {
       "store_id":"store-1",
-      "signup_month": "2026-07-01",
+      "signup_month": "July 2026",
       "currency": "USD",
       "people": 120,
       "value_per_person": 97.6
     },
     {
       "store_id":"store-1",
-      "signup_month": "2026-06-01",
+      "signup_month": "June 2026",
       "currency": "USD",
       "people": 130,
       "value_per_person": 105.3
@@ -338,14 +348,14 @@ export const rows = {
   renewal_stock: [
     ...stockCover.slice(0, 3).map((stock, i) => {
       const due = [stock.available_units + 4, stock.available_units, 3][i];
-      return {store_id: stock.store_id, product: stock.product, variant_key: stock.variant_key,
+      return {store_id: stock.store_id, product: stock.product, variant: stock.variant, variant_key: stock.variant_key,
         due_units: due, available_units: stock.available_units, short_units: Math.max(0, due - stock.available_units),
         stock_status: due > stock.available_units ? 'Shortfall' : 'Sufficient stock', next_due: '2026-10-30'};
     }),
-    {store_id: 'store-1', product: 'Retired gift set', variant_key: null, due_units: 5,
+    {store_id: 'store-1', product: 'Retired gift set', variant: null, variant_key: null, due_units: 5,
       available_units: null, short_units: null, stock_status: 'Unknown · variant unmatched', next_due: '2026-11-02'},
-    {store_id: 'store-1', product: 'New gift set', variant_key: 'NEW-GIFT', due_units: 3,
-      available_units: null, short_units: null, stock_status: 'Unknown · no stock observation', next_due: '2026-11-03'},
+    {store_id: 'store-1', product: 'New gift set', variant: 'Holiday', variant_key: 'NEW-GIFT', due_units: 3,
+      available_units: null, short_units: null, stock_status: 'Unknown · no eligible stock position', next_due: '2026-11-03'},
   ],
   "service_quality": [
     {
@@ -353,21 +363,28 @@ export const rows = {
       "team": "Customer care",
       "channel": "Email",
       "closed_count": closedByTeam[0],
+      "agent_handled": Math.floor(closedByTeam[0] * .8),
       "resolution_hours": 12.3,
+      "one_touch_pct": 41.2,
       "csat": 4.6,
-      "responses": 17
+      "responses": 17,
+      "csat_response_rate": Math.round(1000 * 17 / closedByTeam[0]) / 10
     },
     {
       "source_system": "Gorgias",
       "team": "Returns",
       "channel": "Chat",
       "closed_count": closedByTeam[1],
+      "agent_handled": Math.floor(closedByTeam[1] * .7),
       "resolution_hours": 2.1,
+      "one_touch_pct": 63.5,
       "csat": 4.3,
-      "responses": 9
+      "responses": 9,
+      "csat_response_rate": Math.round(1000 * 9 / closedByTeam[1]) / 10
     }
   ],
   closed_tickets: ticketClosures,
+  undated_closures: [{undated_closed: 3}],
   "first_reply": [
     {
       "channel": "Email",
@@ -419,7 +436,7 @@ export const rows = {
     "transit_hours": 39.2
   }
 ],
-  eligible_order_total: [{end_date: dates.at(-1), eligible_order_count: attributedOrders, compare_eligible_order_count: 756}],
+  eligible_order_total: [{eligible_order_count: attributedOrders}],
   subscriptions: subscriptionDays,
   subscription_movement: [{end_date: dates.at(-1), compare_period_starts: 182, compare_period_cancellations: 91, compare_period_passive: 30, opening_active:openingSubscriptions,closing_active:active,period_passive:subscriptionDays.length,period_starts: subscriptionDays.reduce((n, d) => n + d.subscriptions_new, 0),
     period_cancellations: subscriptionDays.reduce((n, d) => n + d.subscriptions_cancelled, 0)}],
@@ -431,29 +448,23 @@ export const rows = {
   inventory_totals: [{available_units: inventory.reduce((n, r) => n + r.inventory_quantity_available, 0),
     out_of_stock_positions: inventory.filter(r => r.inventory_quantity_available <= 0).length, latest_stock_day: new Intl.DateTimeFormat('en-GB', {day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})
       .format(new Date(dates.at(-1) + 'T08:00:00Z')), eligible_positions: inventory.length}],
-  fulfillment, fulfillment_age: ageBands(fulfillment), customer_service: tickets, service_age: ageBands(tickets),
+  fulfillment, fulfillment_age: ageBands(fulfillment),
+  shopify_updates: [{updates_through: '28 Oct 2026 08:00 UTC'}], customer_service: tickets, service_age: ageBands(tickets),
   ticket_arrivals: ticketArrivals,
   attribution: channelOrders.map(([marketing_channel, attributed_orders]) => ({
     marketing_channel, attributed_orders, eligible_order_count: attributedOrders, share_of_orders_shown: attributed_orders / attributedOrders,
   })),
-  module_availability: ['store-1', 'store-2'].flatMap(sm_store_id => [
-    ['Commerce summary','rpt_executive_summary_daily'], ['Paid marketing','rpt_ad_performance_daily'],
-    ['Creative assets','rpt_ad_creative_assets'], ['Store details','dim_stores'],
-    ['Retention','rpt_cohort_ltv_by_first_valid_purchase_attribute_no_product_filters'],
-    ['Orders', 'obt_orders'], ['Order items', 'obt_order_lines'], ['Attribution', 'fct_order_attribution_signals'], ['Customer service', 'obt_customer_support_tickets'],
-    ['Fulfillment backlog history', 'rpt_fulfillment_backlog_daily'],
-    ['Support backlog history', 'rpt_support_backlog_daily'],
-    ['Fulfillment', 'rpt_shopify_order_fulfillment'], ['Inventory', 'obt_inventory_positions'],
-    ['Subscriber cohorts','rpt_subscription_signup_cohort_retention'], ['Subscription schedules','dim_subscriptions'],
-    ['Subscription billing','obt_subscription_charges'], ['Support message','obt_customer_support_ticket_messages'],
-    ['Customer journey','obt_purchase_journeys_with_mta_models'], ['Subscription records', 'obt_subscriptions'], ['Subscription activity', 'rpt_subscriptions_performance_daily'],
-  ].map(([report_data, table_name]) => {
+  // Store 2 has only the core sources: its commerce sources need data or are awaiting a first
+  // snapshot, and its purchase journeys are not published.
+  module_availability: ['store-1', 'store-2'].flatMap(sm_store_id => Object.entries(SOURCES).map(([table_name, [report_data, connector]]) => {
     const missing = sm_store_id === 'store-2' && !['obt_orders','obt_order_lines','rpt_executive_summary_daily','rpt_ad_performance_daily','rpt_ad_creative_assets','dim_stores','rpt_cohort_ltv_by_first_valid_purchase_attribute_no_product_filters'].includes(table_name);
     const waiting = missing && table_name.endsWith('_backlog_daily');
-    return {sm_store_id, report_data, availability: waiting ? 'Awaiting observations' : missing ? 'Needs data' : 'Available', table_name,
-      connect_action: missing && !waiting ? 'Connect ' + (['Subscriber cohorts','Subscription schedules','Subscription billing','Subscription activity','Subscription records'].includes(report_data) ? 'subscription' : report_data.toLowerCase()) + ' data' : null,
-      connector_url: missing && !waiting ? 'https://urchin.sourcemedium.com/app' : null};
-  })).sort((a, b) => Number(b.availability === 'Needs data') - Number(a.availability === 'Needs data')
+    const availability = waiting ? 'Awaiting observations' : !missing ? 'Available'
+      : table_name === 'obt_purchase_journeys_with_mta_models' ? 'Not published' : 'Needs data';
+    return {sm_store_id, report_data, availability, table_name,
+      connect_action: missing && !waiting ? 'Connect ' + connector : null,
+      connector_url: missing && !waiting ? 'https://urchin.sourcemedium.com/app/store-sources?store=%73%74%6f%72%65%2d%32' : null};
+  })).sort((a, b) => Number(['Needs data', 'Not published'].includes(b.availability)) - Number(['Needs data', 'Not published'].includes(a.availability))
     || a.sm_store_id.localeCompare(b.sm_store_id) || a.report_data.localeCompare(b.report_data)),
   kpis: [{start_date: dates[0], ...measures, ...prefixed('compare_', previous), ...prefixed('compare2_', lastYear)}], product_totals: [compared({net_revenue: 62480.50, units: 1940})],
   comparison,
@@ -557,8 +568,8 @@ function coverageRows(inputs) {
     const action = actions.has(key) ? null : row.connect_action;
     actions.add(key);
     return {...row, connect_action: action, connector_url: action ? row.connector_url : null,
-      status_detail: action ?? (row.connect_action ? row.connect_action.replace(/^Connect /, 'Needs ') :
-        row.availability === 'Awaiting observations' ? 'Awaiting first snapshot' : row.availability)};
+      status_detail: action ? (row.availability === 'Not published' ? 'Not published · ' : '') + action
+        : row.availability === 'Awaiting observations' ? 'Awaiting first snapshot' : row.availability};
   });
 }
 for (const recipe of questions.filter(question => question.coverageTables)) {

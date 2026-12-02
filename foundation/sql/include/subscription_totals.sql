@@ -13,7 +13,9 @@ WITH
   SELECT COALESCE(start_date, MIN(date)) AS start_date, COALESCE(end_date, MAX(date)) AS end_date, days_in_period,
     SUM(starts) AS period_starts, SUM(active_ends) AS period_cancellations, SUM(passive_ends) AS period_passive,
     MAX(IF(date = COALESCE(start_date, first_date) AND observed_stores = (SELECT COUNT(DISTINCT sm_store_id) FROM selected_rows), active_count - starts + active_ends + passive_ends, NULL)) AS opening_active,
-    MAX(IF(date = COALESCE(end_date, last_date) AND observed_stores = (SELECT COUNT(DISTINCT sm_store_id) FROM selected_rows), active_count, NULL)) AS closing_active
+    MAX(IF(date = COALESCE(end_date, last_date) AND observed_stores = (SELECT COUNT(DISTINCT sm_store_id) FROM selected_rows), active_count, NULL)) AS closing_active,
+    -- Days without rows between the first and last observed day: the period's flows are incomplete.
+    DATE_DIFF(MAX(date), MIN(date), DAY) + 1 - COUNT(*) AS missing_days
   FROM days CROSS JOIN bounds GROUP BY bounds.start_date, bounds.end_date, bounds.days_in_period
 ), selected_stores AS (
   SELECT sm_store_id, COUNT(DISTINCT date) AS days_with_rows FROM selected_rows GROUP BY sm_store_id

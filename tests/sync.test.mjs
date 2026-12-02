@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileCatalog} from '../src/catalog.mjs';
-import {definitions, foundationSql} from '../src/foundation.mjs';
+import {definitions, experimentalDataset, foundationSql} from '../src/foundation.mjs';
 import {snapshot, makePlan} from '../src/snapshot.mjs';
 import {applyPlan} from '../src/apply.mjs';
 import {marker, stamp, prose, digest, dashboardContent} from '../src/ownership.mjs';
 import {rows, tables, options, fakeMetabase, documented, foundationTables, paidRows} from './fixtures.mjs';
-import {dashboards, presets} from '../foundation/questions.mjs';
+import {dashboards, presets, questions} from '../foundation/questions.mjs';
 
 const sql = foundationSql();
 const define = (data = rows) => ({...definitions(compileCatalog(data, tables, options.dataset, documented(tables)), tables, sql, options), unsupported: []});
@@ -23,11 +23,102 @@ test('commerce comparisons bind the date picker to calendar days and keep the or
   assert.ok(installed(withoutSignalDate).some(node => node.key === 'question:attribution'));
   const cards = installed(withoutSignalDate.filter(table => table.name !== 'fct_order_attribution_signals'));
   assert.ok(!cards.some(node => node.key === 'question:attribution'));
-  for (const key of ['eligible_order_total','subscription_period_comparison','opening_active']) {
+  for (const key of ['subscription_period_comparison','opening_active','shipping_speed']) {
     const native = cards.find(node => node.key === 'question:' + key).body(new Map()).dataset_query.native;
     assert.equal(native['template-tags'].date.alias, 'selected_calendar.date');
     assert.ok(native.query.includes(') selected_calendar'));
   }
+  // The orders headline filters its own column, so it reads only the selected dates.
+  const total = cards.find(node => node.key === 'question:eligible_order_total').body(new Map()).dataset_query.native;
+  assert.equal(total['template-tags'].date.alias, undefined);
+  assert.ok(!total.query.includes('selected_calendar'));
+  // Shipping speed compares store-local creation days: its Date filter is typed by a DATE column.
+  const speed = cards.find(node => node.key === 'question:shipping_speed').body(new Map()).dataset_query.native;
+  const summaryDate = foundationTables.find(t => t.name === 'rpt_executive_summary_daily').fields.find(f => f.name === 'date');
+  assert.equal(speed['template-tags'].date.dimension[1], summaryDate.id);
+  assert.match(speed.query, /SAFE\.DATE\(order_created_at, roster_timezone\)/);
+  assert.ok(!installed(foundationTables.map(table => table.name === 'rpt_executive_summary_daily'
+    ? {...table, fields: table.fields.filter(field => field.name !== 'date')} : table)).some(node => node.key === 'question:shipping_speed'));
+  // Attribution reads one shift of the signals' UTC partition day per branch, each under the Date filter.
+  const attribution = installed(foundationTables).find(node => node.key === 'question:attribution').body(new Map()).dataset_query.native;
+  assert.equal(attribution['template-tags'].date.alias, 'selected_calendar.date');
+  assert.equal(attribution.query.match(/\) selected_calendar WHERE \{\{date\}\}/g).length, 4);
+  assert.ok(!installed(foundationTables).some(node => node.key === 'question:attribution_mix'), 'the attribution card runs one query');
+});
+
+const PREEXISTING = ['dashboard:summary', 'dashboard:performance', 'dashboard:stores', 'dashboard:paid', 'dashboard:creatives',
+  'dashboard:product', 'dashboard:retention', 'dashboard:geography', 'dashboard:orders', 'dashboard:data', 'dashboard:start', 'dashboard:foundation'];
+
+test('only source-state cards on the commerce dashboards hide when empty; dated cards and existing dashboards keep No results', async () => {
+  const m = fakeMetabase();
+  const definition = full();
+  const installed = await applyPlan(m.api, definition, options, await plan(m.api, definition));
+  const hidden = [];
+  for (const [key, id] of Object.entries(installed.ids).filter(([key]) => key.startsWith('dashboard:'))) {
+    for (const placement of m.dashboards.get(id).dashcards) {
+      if (!placement.visualization_settings?.['card.hide_empty']) continue;
+      const card = m.cards.get(placement.card_id);
+      assert.ok(!PREEXISTING.includes(key), `${key} must not hide ${card.name}`);
+      assert.ok(!card.dataset_query.native['template-tags'].date, `${card.name} follows the Date filter, so empty means a quiet range`);
+      hidden.push(card.name);
+    }
+  }
+  assert.ok(hidden.includes('Currently open orders') && hidden.includes('Includes Shopify updates through'));
+  assert.ok(!hidden.includes('Data availability by store'));
+});
+
+test('an upgrade from an install without commerce dashboards adds no hide-empty setting to the existing dashboards', async () => {
+  const m = fakeMetabase();
+  const commerce = new Set(['rpt_subscriptions_performance_daily', 'rpt_subscription_signup_cohort_retention', 'dim_subscriptions',
+    'obt_subscription_charges', 'obt_subscriptions', 'rpt_shopify_order_fulfillment', 'rpt_fulfillment_backlog_daily',
+    'obt_inventory_positions', 'obt_customer_support_tickets', 'obt_customer_support_ticket_messages', 'rpt_support_backlog_daily',
+    'fct_order_attribution_signals', 'obt_purchase_journeys_with_mta_models']);
+  const before = foundationTables.filter(table => !commerce.has(table.name));
+  const initial = definitions(compileCatalog([...rows, ...paidRows], before, options.dataset, documented(before)), before, sql, options);
+  const first = await applyPlan(m.api, initial, options, await plan(m.api, initial));
+  const definition = full();
+  const upgrade = await plan(m.api, definition);
+  const counts = action => upgrade.actions.filter(a => a.action === action).length;
+  assert.ok(counts('create') > 0 && counts('update') > 0 && counts('conflict') === 0 && counts('blocked') === 0);
+  const installed = await applyPlan(m.api, definition, options, upgrade);
+  for (const key of PREEXISTING) {
+    assert.equal(installed.ids[key], first.ids[key], `${key} is updated in place`);
+    for (const placement of m.dashboards.get(installed.ids[key])?.dashcards ?? []) {
+      assert.ok(!placement.visualization_settings?.['card.hide_empty'], `${key} hides ${m.cards.get(placement.card_id).name}`);
+    }
+  }
+});
+
+test('the model comparison reads the dataset the dictionary documents its journeys in, or is reported not published', () => {
+  const dictionary = documented(foundationTables);
+  assert.equal(experimentalDataset(dictionary), options.experimentalDataset);
+  const card = full().nodes.find(node => node.key === 'question:model_comparison').body(new Map()).dataset_query.native.query;
+  assert.ok(card.includes(`\`${options.experimentalDataset}.obt_purchase_journeys_with_mta_models\``));
+  assert.ok(!card.includes(`${options.dataset}.obt_purchase_journeys_with_mta_models`));
+  const absent = foundationTables.filter(table => table.name !== 'obt_purchase_journeys_with_mta_models');
+  assert.equal(experimentalDataset(documented(absent)), null);
+  const missing = definitions(compileCatalog([...rows, ...paidRows], absent, options.dataset, documented(absent)), absent, sql,
+    {...options, experimentalDataset: null});
+  assert.deepEqual(missing.unavailable.filter(item => item.name === 'Orders by first and last touch'),
+    [{name: 'Orders by first and last touch', reason: 'Source table is not published in this warehouse.'}]);
+  // Availability still lists it, so the attribution tab says it is not published and how to connect it.
+  const coverage = missing.nodes.find(node => node.key === 'question:attribution_source_coverage').body(new Map()).dataset_query.native.query;
+  assert.match(coverage, /STRUCT\('obt_purchase_journeys_with_mta_models' AS table_name, '[a-z0-9_]+' AS dataset_name, 'Customer journeys' AS report_data/);
+});
+
+test('availability lists every table a tab reads, and the Data tab every table any dashboard reads', () => {
+  const nodes = full().nodes;
+  const coverage = key => nodes.find(node => node.key === 'question:' + key).body(new Map()).dataset_query.native.query;
+  const listed = text => [...text.matchAll(/STRUCT\('([a-z_]+)' AS table_name, '([a-z0-9_]+)' AS dataset_name/g)].map(m => [m[1], m[2]]);
+  const fulfillment = listed(coverage('fulfillment_source_coverage'));
+  assert.deepEqual(fulfillment.map(([name]) => name).sort(), ['rpt_fulfillment_backlog_daily', 'rpt_shopify_order_fulfillment']);
+  const all = listed(coverage('module_availability'));
+  for (const question of questions.filter(q => q.coverageTables)) {
+    for (const name of question.coverageTables) assert.ok(all.some(([table]) => table === name), `${name} is on the Data tab`);
+  }
+  assert.deepEqual(all.find(([name]) => name === 'obt_purchase_journeys_with_mta_models'), ['obt_purchase_journeys_with_mta_models', options.experimentalDataset]);
+  assert.deepEqual(all.find(([name]) => name === 'obt_orders'), ['obt_orders', options.dataset]);
+  assert.ok(!/Connect (attribution|support message) data/.test(coverage('module_availability')));
 });
 
 test('subscription calendars keep valid source zones when roster columns are unavailable', () => {
@@ -80,8 +171,9 @@ test('the full foundation reuses questions and maps only each question\'s actual
   assert.deepEqual(definition.unavailable, []);
   const installed = await applyPlan(m.api, definition, options, await plan(m.api, definition));
   const dashboard = m.dashboards.get(installed.ids['dashboard:foundation']);
-  assert.deepEqual(dashboard.tabs.map(t => t.name), ['Overview', 'Business review', 'Performance tables', 'All stores',
-    'Paid marketing', 'Creatives', 'Products', 'Retention', 'Geography', 'Orders', 'Subscriptions', 'Fulfillment', 'Inventory', 'Customer service', 'Attribution', 'Data']);
+  // The commerce tabs follow the summary, so they show in the tab bar at desktop width.
+  assert.deepEqual(dashboard.tabs.map(t => t.name), ['Overview', 'Business review', 'Subscriptions', 'Fulfillment', 'Inventory', 'Customer service',
+    'Attribution', 'Performance tables', 'All stores', 'Paid marketing', 'Creatives', 'Products', 'Retention', 'Geography', 'Orders', 'Data']);
   const placed = dashboards().filter(d => d.combined !== false).flatMap(d => d.cards).length;
   assert.equal(dashboard.dashcards.length, placed);
   assert.equal(new Set(dashboard.dashcards.map(c => c.card_id)).size, placed);

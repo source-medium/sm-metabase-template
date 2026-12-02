@@ -84,17 +84,17 @@ test('Start here questions are generated literal rows: no table, no filter, one 
     'every preset is on exactly one card');
 });
 
-test('field filters see the source table under its unaliased DATASET or METADATA name', () => {
+test('field filters see the source table under its unaliased DATASET, METADATA or EXPERIMENTAL name', () => {
   for (const question of questions.filter(q => !q.literal)) {
     const text = sql[question.key];
-    const home = question.metadata ? 'METADATA' : 'DATASET';
+    const home = question.metadata ? 'METADATA' : question.experimental ? 'EXPERIMENTAL' : 'DATASET';
     assert.ok(text.includes(`\`${home}.${question.table}\``), `${question.key} reads ${home}.${question.table}`);
     for (const use of text.matchAll(new RegExp(`\`${home}\\.${question.table}\`(\\s*)([A-Za-z_]*)`, 'g'))) {
       const next = use[2].toUpperCase();
       assert.ok(!use[1] || ['', 'WHERE', 'JOIN', 'LEFT', 'ON', 'GROUP', 'ORDER', 'CROSS', 'UNION'].includes(next),
         `${question.key} must not alias ${question.table} (found ${use[2]})`);
     }
-    assert.ok(!/`[a-z][a-z0-9-]+\.(DATASET|METADATA)\./.test(text), `${question.key} must not name a project`);
+    assert.ok(!/`[a-z][a-z0-9-]+\.(DATASET|METADATA|EXPERIMENTAL)\./.test(text), `${question.key} must not name a project`);
     assert.doesNotThrow(() => filtersIn(text, options), `${question.key} names only known filters`);
   }
 });

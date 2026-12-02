@@ -1,41 +1,30 @@
-WITH coverage AS (
-  SELECT sm_store_id, table_name,
-    CASE table_name
-      WHEN 'rpt_subscriptions_performance_daily' THEN 'Subscription activity'
-      WHEN 'rpt_subscription_signup_cohort_retention' THEN 'Subscriber cohorts'
-      WHEN 'dim_subscriptions' THEN 'Subscription schedules'
-      WHEN 'obt_subscription_charges' THEN 'Subscription billing'
-      WHEN 'obt_customer_support_ticket_messages' THEN 'Support message'
-      WHEN 'obt_purchase_journeys_with_mta_models' THEN 'Customer journey'
-      WHEN 'obt_subscriptions' THEN 'Subscription records'
-      WHEN 'rpt_fulfillment_backlog_daily' THEN 'Fulfillment backlog history'
-      WHEN 'rpt_support_backlog_daily' THEN 'Support backlog history'
-      WHEN 'rpt_shopify_order_fulfillment' THEN 'Fulfillment'
-      WHEN 'obt_inventory_positions' THEN 'Inventory'
-      WHEN 'obt_customer_support_tickets' THEN 'Customer service'
-      WHEN 'fct_order_attribution_signals' THEN 'Attribution'
-      WHEN 'rpt_ad_creative_assets' THEN 'Creative assets'
-      WHEN 'dim_stores' THEN 'Store details'
-      WHEN 'obt_orders' THEN 'Orders'
-      WHEN 'obt_order_lines' THEN 'Order items'
-      WHEN 'rpt_ad_performance_daily' THEN 'Paid marketing'
-      WHEN 'rpt_executive_summary_daily' THEN 'Commerce summary'
-      WHEN 'rpt_cohort_ltv_by_first_valid_purchase_attribute_no_product_filters' THEN 'Retention'
-    END AS report_data,
-    CASE WHEN COUNT(DISTINCT table_has_data) != 1 OR COUNTIF(table_has_data IS NULL) > 0 THEN 'Unknown'
-      WHEN LOGICAL_OR(table_has_data) THEN 'Available'
-      WHEN table_name IN ('rpt_fulfillment_backlog_daily','rpt_support_backlog_daily') THEN 'Awaiting observations'
+-- Every expected source (`expected`) for each store the data dictionary records in scope. A source the
+-- dictionary has no rows for is not published for that store. When the scope matches no store, one row
+-- per source with no store says so.
+stores AS (
+  SELECT DISTINCT sm_store_id FROM `METADATA.dim_data_dictionary` WHERE sm_store_id IS NOT NULL [[AND {{store}}]]
+), roster AS (
+  SELECT sm_store_id FROM stores
+  UNION ALL SELECT CAST(NULL AS STRING) FROM UNNEST([1]) WHERE NOT EXISTS (SELECT 1 FROM stores)
+), coverage AS (
+  SELECT roster.sm_store_id, expected.table_name, expected.report_data, expected.connector,
+    CASE WHEN COUNT(published.table_name) = 0 THEN 'Not published'
+      WHEN COUNT(DISTINCT published.table_has_data) != 1 OR COUNTIF(published.table_has_data IS NULL) > 0 THEN 'Unknown'
+      WHEN LOGICAL_OR(published.table_has_data) THEN 'Available'
+      WHEN expected.table_name IN ('rpt_fulfillment_backlog_daily','rpt_support_backlog_daily') THEN 'Awaiting observations'
       ELSE 'Needs data' END AS availability
-  FROM `METADATA.dim_data_dictionary`
-  WHERE dataset_name = 'DATASET' AND sm_store_id IS NOT NULL [[AND {{store}}]]
-  GROUP BY sm_store_id, table_name
+  FROM roster CROSS JOIN expected
+  LEFT JOIN (SELECT sm_store_id, table_name, dataset_name, table_has_data FROM `METADATA.dim_data_dictionary`) published
+    ON published.sm_store_id = roster.sm_store_id
+    AND published.table_name = expected.table_name AND published.dataset_name = expected.dataset_name
+  GROUP BY roster.sm_store_id, expected.table_name, expected.report_data, expected.connector
+), inputs AS (
+  SELECT sm_store_id, report_data, availability, table_name, connector,
+    IF(availability IN ('Needs data', 'Not published'), CONCAT('Connect ', connector), NULL) AS connect_action,
+    -- Percent-encode the UTF-8 bytes so a store key remains one query parameter. With no store in
+    -- scope, the customer workspace is where a store is connected.
+    IF(availability IN ('Needs data', 'Not published'), IF(sm_store_id IS NULL, 'https://urchin.sourcemedium.com/app',
+      CONCAT('https://urchin.sourcemedium.com/app/store-sources?store=', REGEXP_REPLACE(TO_HEX(CAST(sm_store_id AS BYTES)), r'(..)', r'%\1'))),
+      NULL) AS connector_url
+  FROM coverage
 )
-SELECT sm_store_id, report_data, availability, table_name,
-  IF(availability = 'Needs data',
-    CONCAT('Connect ', IF(table_name IN ('rpt_subscriptions_performance_daily', 'obt_subscriptions', 'dim_subscriptions', 'rpt_subscription_signup_cohort_retention', 'obt_subscription_charges'), 'subscription', LOWER(report_data)), ' data'),
-    NULL) AS connect_action,
-  -- Percent-encode the UTF-8 bytes so a store key remains one query parameter.
-  IF(availability = 'Needs data', CONCAT('https://urchin.sourcemedium.com/app/store-sources?store=',
-    REGEXP_REPLACE(TO_HEX(CAST(sm_store_id AS BYTES)), r'(..)', r'%\1')), NULL) AS connector_url
-FROM coverage
-WHERE report_data IS NOT NULL

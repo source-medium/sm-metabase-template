@@ -128,7 +128,7 @@ test('daily people and subscription balances reconcile across the whole preview 
 
 test('renewal risk distinguishes covered, short and unknown stock and uses the same observed positions', () => {
   assert.deepEqual(new Set(rows.renewal_stock.map(row => row.stock_status)),
-    new Set(['Sufficient stock', 'Shortfall', 'Unknown · variant unmatched', 'Unknown · no stock observation']));
+    new Set(['Sufficient stock', 'Shortfall', 'Unknown · variant unmatched', 'Unknown · no eligible stock position']));
   for (const row of rows.renewal_stock) {
     const observed = rows.inventory.filter(position => position.product_title === row.product);
     const units = observed.length ? observed.reduce((n, p) => n + p.inventory_quantity_available, 0) : null;

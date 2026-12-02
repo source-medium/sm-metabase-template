@@ -5,7 +5,10 @@ bands AS (
       WHEN age_hours < 24 THEN 'Under 1 day'
       WHEN age_hours < 48 THEN '1–2 days'
       WHEN age_hours < 72 THEN '2–3 days'
-      ELSE '3+ days'
+      WHEN age_hours < 168 THEN '3–7 days'
+      WHEN age_hours < 720 THEN '7–30 days'
+      WHEN age_hours < 2160 THEN '30–90 days'
+      ELSE '90+ days'
     END AS age_band,
     COUNTIF(is_open) AS queue_records, MIN(age_hours) AS minimum_age
   FROM source_records GROUP BY age_band

@@ -1,8 +1,8 @@
 import {compileCatalog} from '../src/catalog.mjs';
-import {definitions, foundationSql} from '../src/foundation.mjs';
+import {definitions, experimentalDataset, foundationSql} from '../src/foundation.mjs';
 
 export const options = {url: 'http://localhost:3031', database: 1, dataset: 'tenant_sm_transformed_v2',
-  metadataDataset: 'tenant_sm_metadata', collection: 3, store: 'store-a', asOf: '2026-09-01'};
+  metadataDataset: 'tenant_sm_metadata', experimentalDataset: 'tenant_sm_experimental', collection: 3, store: 'store-a', asOf: '2026-09-01'};
 
 const column = (name, id, base_type = 'type/Decimal') => ({name, id, base_type, display_name: name, active: true});
 const dims = [column('date', 1, 'type/Date'), column('sm_store_id', 2, 'type/Text'), column('sm_channel', 3, 'type/Text')];
@@ -126,6 +126,7 @@ const commerceFields = {
     "sm_product_variant_key": "type/Text",
     "sm_store_id": "type/Text",
     "subscriber_id": "type/Text",
+    "sku": "type/Text",
     "subscription_cancelled_date": "type/Date",
     "subscription_created_date": "type/Date",
     "subscription_id": "type/Text"
@@ -169,10 +170,13 @@ const commerceFields = {
     "is_inventory_default_total_eligible": "type/Boolean",
     "is_inventory_quantity_eligible": "type/Boolean",
     "product_title": "type/Text",
+    "product_variant_title": "type/Text",
+    "sku": "type/Text",
     "sm_product_variant_key": "type/Text",
     "sm_store_id": "type/Text"
   },
   "obt_order_lines": {
+    "source_system": "type/Text",
     "is_order_sm_valid": "type/Boolean",
     "order_line_quantity": "type/Decimal",
     "order_processed_at_local_datetime": "type/DateTime",
@@ -182,6 +186,8 @@ const commerceFields = {
   "obt_customer_support_tickets": {
     "source_system": "type/Text",
     "is_ticket_from_agent": "type/Boolean",
+    "is_ticket_spam": "type/Boolean",
+    "is_ticket_one_touch": "type/Boolean",
     "sm_store_id": "type/Text",
     "sm_ticket_key": "type/Text",
     "ticket_assignee_full_name": "type/Text",
@@ -216,6 +222,7 @@ const commerceFields = {
     "fulfillable_quantity": "type/Text",
     "order_created_at": "type/Text",
     "order_fulfillment_status": "type/Text",
+    "orders_synced_at": "type/DateTime",
     "sm_store_id": "type/Text"
   },
   "obt_orders": {
@@ -225,16 +232,19 @@ const commerceFields = {
     "sm_store_id": "type/Text"
   },
   "fct_order_attribution_signals": {
+    "order_processed_at": "type/DateTime",
     "sm_marketing_channel": "type/Text",
     "sm_order_key": "type/Text",
     "sm_store_id": "type/Text",
     "sm_utm_final_source_priority": "type/Integer"
   }
 };
+// Delivery publishes the purchase journeys in the tenant's experimental dataset.
+const commerceSchemas = {obt_purchase_journeys_with_mta_models: options.experimentalDataset};
 let commerceId=15000;
 for(const [name, fields] of Object.entries(commerceFields)){
  let table=foundationTables.find(t=>t.name===name);
- if(!table){table={id:commerceId++,name,schema:options.dataset,active:true,fields:[]};foundationTables.push(table);}
+ if(!table){table={id:commerceId++,name,schema:commerceSchemas[name] ?? options.dataset,active:true,fields:[]};foundationTables.push(table);}
  for(const [key,type] of Object.entries(fields)) if(!table.fields.some(f=>f.name===key)) table.fields.push(column(key,commerceId++,type));
 }
 
@@ -352,8 +362,8 @@ export function fakeMetabase() {
 
 // The offline SQL tests and the visual capture must install the same complete sample catalog.
 export function fixtureFoundation(overrides = {}) {
-  const settings = {...options, store: null, reportingCurrency: 'USD', ...overrides};
-  const catalog = compileCatalog(withFormats([...filteredRows, ...paidRows]), foundationTables,
-    settings.dataset, documented(foundationTables, columnFormats));
+  const dictionary = documented(foundationTables, columnFormats);
+  const settings = {...options, store: null, reportingCurrency: 'USD', experimentalDataset: experimentalDataset(dictionary), ...overrides};
+  const catalog = compileCatalog(withFormats([...filteredRows, ...paidRows]), foundationTables, settings.dataset, dictionary);
   return definitions(catalog, foundationTables, foundationSql(), settings);
 }
