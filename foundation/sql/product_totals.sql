@@ -1,11 +1,5 @@
-WITH selected AS (
-  SELECT
-    DATE(MIN(order_processed_at_local_datetime)) AS start_date,
-    DATE(MAX(order_processed_at_local_datetime)) AS end_date
-  FROM `DATASET.obt_order_lines`
-  WHERE is_order_sm_valid = TRUE
-    AND {{date}} [[AND {{channel}}]] [[AND {{store}}]]
-),
+WITH
+-- @include order_lines_selected
 -- @include periods
 totals AS (
   SELECT

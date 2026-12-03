@@ -1,4 +1,5 @@
--- @include creative_selected
+WITH
+-- @include ads_selected
 -- @include periods
 -- @include latest_format
 formats AS (

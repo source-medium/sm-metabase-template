@@ -1,7 +1,7 @@
 -- Comparison periods. Position 1 is the selection, 2 is Compare with and 3 is Second
 -- comparison. The question defines a CTE named selected, with start_date and end_date,
--- before this; the foundation's questions take the first and last dates that have rows
--- in the Date filter, not the dates it requested. Previous period follows what the
+-- before this; the foundation's questions take it from selected_period: the requested
+-- dates, a period in progress ending on the latest published day. Previous period follows what the
 -- selection is: one day compares with the same weekday a week earlier; a calendar month,
 -- quarter or year, complete or to date (ending within the last two days of
 -- CURRENT_DATE), with the one before it; any other range, a calendar week included,
@@ -9,8 +9,8 @@
 -- default, is the same weekday last year for one day (a calendar date last year usually
 -- fell on another weekday, and weekdays sell differently) and the same period last year
 -- otherwise. A second comparison on the same dates is left out. The App Starter's rules
--- are similar but read the requested dates, end a period to date exactly yesterday and
--- treat calendar weeks as periods.
+-- are similar but end a period to date exactly yesterday and treat calendar weeks as
+-- periods.
 selection_shape AS (
   SELECT
     start_date,
@@ -94,12 +94,12 @@ comparison_candidates AS (
 periods AS (
   SELECT 1 AS position, 'Selected period' AS label, start_date, end_date FROM selected
   UNION ALL
-  SELECT position, label, start_date, end_date
-  FROM comparison_candidates
-  WHERE start_date IS NOT NULL AND end_date IS NOT NULL
-    AND NOT (position = 3 AND EXISTS (
-      SELECT 1 FROM comparison_candidates first_comparison
-      WHERE first_comparison.position = 2
-        AND first_comparison.start_date = comparison_candidates.start_date
-        AND first_comparison.end_date = comparison_candidates.end_date))
+  SELECT candidate.position, candidate.label, candidate.start_date, candidate.end_date
+  FROM comparison_candidates candidate
+  LEFT JOIN comparison_candidates first_comparison
+    ON candidate.position = 3 AND first_comparison.position = 2
+      AND first_comparison.start_date = candidate.start_date
+      AND first_comparison.end_date = candidate.end_date
+  WHERE candidate.start_date IS NOT NULL AND candidate.end_date IS NOT NULL
+    AND first_comparison.position IS NULL
 ),

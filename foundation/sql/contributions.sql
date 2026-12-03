@@ -1,8 +1,5 @@
-WITH selected AS (
-  SELECT MIN(date) AS start_date, MAX(date) AS end_date
-  FROM `DATASET.rpt_executive_summary_daily`
-  WHERE {{date}} [[AND {{channel}}]] [[AND {{store}}]]
-),
+WITH
+-- @include summary_selected
 -- @include periods
 channel_groups AS (
   SELECT

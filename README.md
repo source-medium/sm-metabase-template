@@ -100,10 +100,10 @@ day and the same period last year otherwise. In tables, a change is green when
 it rose and red when it fell for measures where more is better; ad spend,
 deductions and product rankings stay uncolored, because a rise there is neither
 good nor bad on its own. Metabase number cards have no neutral color, so the Ad
-spend card shows its value without a comparison. Unlike the App Starter, the
-dates are the first and last days with data in the selection, a period to date
-ends within the last two days rather than exactly yesterday, and a calendar
-week compares as any other range. A card whose source your warehouse does not
+spend card shows its value without a comparison. Unlike the App Starter, a
+period still in progress (ending within the last two days) runs through the
+latest day with data for the selected stores rather than exactly yesterday, and
+a calendar week compares as any other range. A card whose source your warehouse does not
 deliver is left out without hiding the rest of its tab.
 
 Beside the dashboards, the installer adds:

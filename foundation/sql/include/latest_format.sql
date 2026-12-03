@@ -8,7 +8,7 @@
 -- selection's end across all four creative cards (creative_totals, creative_formats, creative_launches
 -- and creatives) so a creative's format stays consistent across cards and never shifts when toggling
 -- comparison modes (and creative_launches has no periods CTE). The question defines a CTE named
--- selected, with format_start_date and format_end_date, before this, and joins it on the creative's ad platform
+-- selected, with start_date and end_date, before this, and joins it on the creative's ad platform
 -- name and ID, the identity creative_key counts.
 latest_formats AS (
   SELECT ad_platform, creative_id,
@@ -20,10 +20,10 @@ latest_formats AS (
       AS ad_platform,
       ad_creative_id AS creative_id,
       ARRAY_AGG(NULLIF(TRIM(ad_creative_format), '') IGNORE NULLS ORDER BY date DESC, NULLIF(TRIM(ad_creative_format), '') DESC LIMIT 1)[SAFE_OFFSET(0)] AS ad_creative_format
-    FROM `DATASET.rpt_ad_performance_daily`
+    FROM `DATASET.rpt_ad_performance_daily` CROSS JOIN selected
     WHERE ad_creative_id IS NOT NULL
-      AND date BETWEEN (SELECT DATE_SUB(format_start_date, INTERVAL GREATEST(DATE_DIFF(format_end_date, format_start_date, DAY) + 1, 366) DAY) FROM selected)
-        AND (SELECT format_end_date FROM selected)
+      AND date BETWEEN DATE_SUB(selected.start_date, INTERVAL GREATEST(DATE_DIFF(selected.end_date, selected.start_date, DAY) + 1, 366) DAY)
+        AND selected.end_date
       [[AND {{ad_platform}}]] [[AND {{store}}]]
     GROUP BY ad_platform, creative_id
   )

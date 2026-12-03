@@ -54,8 +54,11 @@ def query(db, key, *, clock=None, **filters):
 
     tree = statement(key, **filters)
     if clock:
+        # The clock is a UTC instant; CURRENT_DATE() is its UTC day, as in BigQuery.
         tree = tree.transform(lambda node: exp.cast(exp.Literal.string(clock), "TIMESTAMPTZ")
-                              if isinstance(node, exp.CurrentTimestamp) else node)
+                              if isinstance(node, exp.CurrentTimestamp)
+                              else exp.cast(exp.Literal.string(clock[:10]), "DATE")
+                              if isinstance(node, exp.CurrentDate) and not node.this else node)
     result = db.execute(tree.transform(duckdb_syntax).sql("duckdb"))
     return [dict(zip([col[0] for col in result.description], row)) for row in result.fetchall()]
 
@@ -84,6 +87,11 @@ class InstalledSql(unittest.TestCase):
         rows = query(self.db, "business")
         self.assertEqual([(row["period"], row["net_revenue"]) for row in rows],
                          [("Selected period total", 120), ("2020-10-13", 30), ("2020-10-12", 90)])
+
+        # An edge period is partial by the selected dates, not by which days have rows.
+        october = {"grain": "'month'", "date": "date BETWEEN DATE '2020-10-01' AND DATE '2020-10-31'"}
+        self.assertEqual([r["period"] for r in query(self.db, "business", **october)], ["Selected period total", "2020-10"])
+        self.assertEqual(query(self.db, "business", clock="2020-10-14T12:00:00Z", **october)[1]["period"], "2020-10 (partial)")
 
         week = query(self.db, "business", grain="'week'")
         self.assertEqual([(r["period"], r["net_revenue"]) for r in week],
@@ -125,6 +133,30 @@ class InstalledSql(unittest.TestCase):
             (f"{measure} · {period}", value, change)
             for measure, values, changes in expected for period, value, change in zip(periods, values, changes)
         ])
+
+    def test_periods_use_the_requested_dates_and_end_one_in_progress_on_the_latest_published_day(self):
+        # A filter with rows on fewer days, or a requested day without rows, keeps the requested period;
+        # only a period still in progress ends on the source's latest published day for the selected stores.
+        self.db.execute("""INSERT INTO tenant_sm_transformed_v2.rpt_executive_summary_daily (date, sm_channel, order_net_revenue, order_count, ad_spend)
+                           VALUES (DATE '2020-10-12', 'wholesale', 50, 1, 0)""")
+        def periods(clock=None, **filters):
+            day = lambda value: None if value is None else str(value)[:10]
+            return [(r["period"], day(r["start_date"]), day(r["end_date"]), r["period_net_revenue"])
+                    for r in query(self.db, "comparison", clock=clock, **filters)][:2]
+
+        self.assertEqual(periods(channel="sm_channel = 'wholesale'"),
+                         [("Selected period", "2020-10-12", "2020-10-13", 50), ("Previous 2 days", "2020-10-10", "2020-10-11", None)])
+        later = "date BETWEEN DATE '2020-10-11' AND DATE '2020-10-20'"
+        self.assertEqual(periods(date=later),
+                         [("Selected period", "2020-10-11", "2020-10-20", 170), ("Previous 10 days", "2020-10-01", "2020-10-10", 80)])
+        self.assertEqual(periods(clock="2020-10-14T12:00:00Z", date=later),
+                         [("Selected period", "2020-10-11", "2020-10-13", 170), ("Previous 3 days", "2020-10-08", "2020-10-10", 80)])
+        self.assertEqual(periods(date="date >= DATE '2020-10-11'")[0], ("Selected period", "2020-10-11", "2020-10-13", 170))
+        self.assertEqual(periods(clock="2020-10-14T12:00:00Z", date="date BETWEEN DATE '2020-10-01' AND DATE '2020-10-31'")[1][:3],
+                         ("Previous month to date", "2020-09-01", "2020-09-13"))
+        self.assertEqual(periods(date="date BETWEEN DATE '2020-10-14' AND DATE '2020-10-20'"), [("Selected period", None, None, None)])
+        same = query(self.db, "comparison", compare="'last_year'", compare2="'last_year'")
+        self.assertEqual([r["period"] for r in same], ["Selected period", "Same period last year"], "a repeated comparison shows once")
 
     def test_negative_and_missing_money_in_the_mixed_unit_card(self):
         self.db.execute("UPDATE tenant_sm_transformed_v2.rpt_executive_summary_daily SET order_net_revenue = -1234.56 WHERE date = '2020-10-13'")
@@ -188,7 +220,7 @@ class InstalledSql(unittest.TestCase):
             'shared' AS ad_creative_id, campaign AS ad_campaign_id, spend AS ad_spend,
             0 AS ad_platform_reported_revenue, 0 AS ad_platform_reported_conversions,
             10 AS ad_clicks, 100 AS ad_impressions
-          FROM (VALUES ('2020-10-05', 'selected', 'image', 30),
+          FROM (VALUES ('2020-10-10', 'selected', 'image', 30),
                        ('2020-10-12', 'selected', 'image', 100),
                        ('2020-10-13', 'other', 'video', 1)) f(day, campaign, format, spend)
         """)
@@ -285,18 +317,32 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual(flow_rows[0]["prior_dates"], "2020-10-10 – 2020-10-11")
         self.assertIsNone(flow_rows[-1]["change_rate"])
 
-    def test_subscription_totals_name_missing_days_between_observations(self):
+    def test_subscription_totals_name_missing_store_days_across_the_requested_period(self):
         self.db.execute("""
           CREATE TABLE tenant_sm_transformed_v2.rpt_subscriptions_performance_daily AS
           SELECT 'a' AS sm_store_id, day::date AS date, 100 AS subscriptions_active, 11 AS subscriptions_new,
             7 AS subscriptions_cancelled, 4 AS subscriptions_cancelled_passive
           FROM (VALUES ('2020-10-03'), ('2020-10-05'), ('2020-10-06')) t(day)
         """)
-        dates = "selected_calendar.date BETWEEN DATE '2020-10-03' AND DATE '2020-10-06'"
-        flows = query(self.db, "subscription_period_comparison", date=dates)
-        self.assertEqual(flows[0]["selected_dates"], "2020-10-03 – 2020-10-06 · 1 day missing, totals incomplete")
+        def selected_dates(first_day):
+            dates = f"selected_calendar.date BETWEEN DATE '{first_day}' AND DATE '2020-10-06'"
+            return query(self.db, "subscription_period_comparison", date=dates)[0]["selected_dates"]
+
+        self.assertEqual(selected_dates("2020-10-03"), "2020-10-03 – 2020-10-06 · 1 day missing, totals incomplete")
+        self.assertEqual(selected_dates("2020-10-01"), "2020-10-01 – 2020-10-06 · 3 days missing, totals incomplete",
+                         "requested days before the first row count")
+        self.db.execute("""INSERT INTO tenant_sm_transformed_v2.rpt_subscriptions_performance_daily
+                        SELECT 'b', day::date, 100, 11, 7, 4 FROM generate_series(DATE '2020-10-03', DATE '2020-10-06', INTERVAL 1 DAY) d(day)""")
+        self.assertEqual(selected_dates("2020-10-03"), "2020-10-03 – 2020-10-06 · 1 day missing, totals incomplete",
+                         "a day another store reports is still missing for this one")
         self.db.execute("DELETE FROM tenant_sm_transformed_v2.rpt_subscriptions_performance_daily WHERE date = DATE '2020-10-05'")
-        self.assertTrue(query(self.db, "subscription_period_comparison", date=dates)[0]["selected_dates"].endswith("· 2 days missing, totals incomplete"))
+        self.assertTrue(selected_dates("2020-10-03").endswith("· 2 days missing, totals incomplete"))
+        selected_and_trailing = "selected_calendar.date BETWEEN DATE '2020-10-03' AND DATE '2020-10-08'"
+        self.assertTrue(query(self.db, "subscription_period_comparison", date=selected_and_trailing)[0]["selected_dates"]
+                        .endswith("· 4 days missing, totals incomplete"), "days after the last row of a closed period count")
+        excluded = "selected_calendar.date BETWEEN DATE '2020-10-03' AND DATE '2020-10-06' AND selected_calendar.date NOT IN (DATE '2020-10-04', DATE '2020-10-05')"
+        self.assertEqual(query(self.db, "subscription_period_comparison", date=excluded)[0]["selected_dates"], "2020-10-03 – 2020-10-06",
+                         "days the Date filter leaves out are not missing")
 
     def test_subscription_comparison_requires_matching_store_history(self):
         self.db.execute("""
@@ -715,9 +761,16 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual(query(self.db, "eligible_order_total", date="TRUE"), [{"eligible_order_count": 2}])
         dates = "selected_calendar.date BETWEEN DATE '2020-10-01' AND DATE '2020-10-28'"
         starts = query(self.db, "subscription_period_comparison", date=dates)[0]
+        # A closed period keeps its requested end: the day without rows is missing, so no prior count or closing.
         self.assertEqual((starts["selected_count"], starts["selected_dates"], starts["prior_count"]),
-                         (27, "2020-10-01 – 2020-10-28", None))
+                         (27, "2020-10-01 – 2020-10-28 · 1 day missing, totals incomplete", None))
         self.assertIsNone(query(self.db, "subscription_movement", date=dates)[0]["closing_active"])
+        # In progress, it ends on the latest published day and compares and closes like for like.
+        clock = "2020-10-29T12:00:00Z"
+        current = query(self.db, "subscription_period_comparison", clock=clock, date=dates)[0]
+        self.assertEqual((current["selected_count"], current["selected_dates"], current["prior_count"]),
+                         (27, "2020-10-01 – 2020-10-27", 27))
+        self.assertEqual(query(self.db, "subscription_movement", clock=clock, date=dates)[0]["closing_active"], 50)
 
     def test_partial_backlog_observations_do_not_lower_totals(self):
         self.db.execute("""

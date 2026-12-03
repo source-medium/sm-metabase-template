@@ -1,4 +1,5 @@
--- @include creative_selected
+WITH
+-- @include ads_selected
 -- @include periods
 -- @include first_spend
 -- @include latest_format
@@ -45,7 +46,7 @@ compared AS (
   SELECT
     selection.* EXCEPT (position),
     latest_formats.creative_format,
-    IF(launches.first_spend > (SELECT DATE_SUB(start_date, INTERVAL 365 DAY) FROM selected), launches.first_spend, NULL) AS first_spend,
+    IF(launches.first_spend > DATE_SUB(selected.start_date, INTERVAL 365 DAY), launches.first_spend, NULL) AS first_spend,
     comparison.ad_spend AS compare_ad_spend,
     comparison.platform_roas AS compare_platform_roas
   FROM creatives selection
@@ -53,6 +54,7 @@ compared AS (
     ON comparison.position = 2 AND comparison.ad_platform = selection.ad_platform AND comparison.creative_id = selection.creative_id
   LEFT JOIN launches ON launches.ad_platform = selection.ad_platform AND launches.creative_id = selection.creative_id
   LEFT JOIN latest_formats ON latest_formats.ad_platform = selection.ad_platform AND latest_formats.creative_id = selection.creative_id
+  CROSS JOIN selected
   WHERE selection.position = 1
     -- @include creative_format_filter
     AND IFNULL(selection.ad_spend, 0) >= {{min_spend}} AND IFNULL(selection.platform_conversions, 0) >= {{min_conversions}}

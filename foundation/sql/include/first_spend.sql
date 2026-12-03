@@ -8,9 +8,9 @@ launches AS (
     AS ad_platform,
     ad_creative_id AS creative_id,
     MIN(date) AS first_spend
-  FROM `DATASET.rpt_ad_performance_daily`
+  FROM `DATASET.rpt_ad_performance_daily` CROSS JOIN selected
   WHERE ad_creative_id IS NOT NULL AND ad_spend > 0
-    AND date BETWEEN (SELECT DATE_SUB(start_date, INTERVAL 365 DAY) FROM selected) AND (SELECT end_date FROM selected)
+    AND date BETWEEN DATE_SUB(selected.start_date, INTERVAL 365 DAY) AND selected.end_date
     [[AND {{ad_platform}}]] [[AND {{store}}]]
   GROUP BY ad_platform, creative_id
 ),

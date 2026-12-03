@@ -1,8 +1,11 @@
-WITH measures AS (
+WITH
+-- @include ads_selected
+measures AS (
   SELECT
     CASE {{grain}} WHEN 'week' THEN DATE_TRUNC(date, WEEK(MONDAY)) WHEN 'month' THEN DATE_TRUNC(date, MONTH) ELSE date END AS period_start,
-    MIN(date) AS first_date,
-    MAX(date) AS last_date,
+    -- The selected period, so an edge period is partial by the dates, not by which days have rows.
+    ANY_VALUE(selected.start_date) AS first_date,
+    ANY_VALUE(selected.end_date) AS last_date,
     SUM(ad_impressions) AS impressions,
     SUM(ad_clicks) AS clicks,
     SAFE_DIVIDE(SUM(ad_clicks), SUM(ad_impressions)) AS click_through_rate,
@@ -11,8 +14,9 @@ WITH measures AS (
     SUM(ad_platform_reported_revenue) AS platform_revenue,
     SAFE_DIVIDE(SUM(ad_platform_reported_revenue), SUM(ad_spend)) AS platform_roas,
     SAFE_DIVIDE(SUM(ad_spend), SUM(ad_platform_reported_conversions)) AS cost_per_platform_conversion
-  FROM `DATASET.rpt_ad_performance_daily`
-  WHERE {{date}} [[AND {{ad_platform}}]] [[AND {{store}}]]
+  -- The Date filter stays a constant predicate on the rows, so BigQuery prunes partitions.
+  FROM (SELECT * FROM `DATASET.rpt_ad_performance_daily` WHERE TRUE [[AND {{ad_platform}}]] [[AND {{store}}]]) selected_calendar CROSS JOIN selected
+  WHERE {{date}}
   GROUP BY GROUPING SETS ((period_start), ())
 )
 SELECT

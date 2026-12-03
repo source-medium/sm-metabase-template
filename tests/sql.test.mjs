@@ -133,11 +133,20 @@ test('tables name channels and ad platforms; filters and keys keep the stored va
 const rawSql = key => readFileSync(new URL(`../foundation/sql/${key}.sql`, import.meta.url), 'utf8');
 const creativeQuestions = ['creative_totals', 'creative_formats', 'creative_launches', 'creatives'];
 
+test('the Date filter applies to selected_calendar exactly where a question evaluates it there', () => {
+  for (const question of questions.filter(q => q.sql === undefined)) {
+    const dates = sql[question.key].match(/\{\{date\}\}/g)?.length ?? 0;
+    const onCalendar = sql[question.key].match(/\)\s*selected_calendar(?:\s+CROSS JOIN\s+\w+)?\s+WHERE\s+\{\{date\}\}/g)?.length ?? 0;
+    if (question.dateAlias === 'selected_calendar.date') assert.ok(dates > 0 && onCalendar === dates, `${question.key} filters only its calendar`);
+    else assert.ok(!/\bselected_calendar\b/.test(sql[question.key]), `${question.key} needs dateAlias for its calendar`);
+  }
+});
+
 test('creative questions take first spend from one definition, looking back a year from the selection', () => {
   for (const key of ['creative_totals', 'creative_launches', 'creatives']) {
     assert.match(rawSql(key), /^-- @include first_spend$/m, `${key} uses the shared first spend`);
     assert.doesNotMatch(rawSql(key), /MIN\(date\) AS first_spend/, `${key} defines no first spend of its own`);
-    assert.match(sql[key], /DATE_SUB\(start_date, INTERVAL 365 DAY\) FROM selected\) AND \(SELECT end_date FROM selected\)/);
+    assert.match(sql[key], /date BETWEEN DATE_SUB\(selected\.start_date, INTERVAL 365 DAY\) AND selected\.end_date/);
   }
 });
 
@@ -164,7 +173,8 @@ test('selecting a format, (none) included, filters the tab by the name the forma
 });
 
 test('a creative counts in one format, its latest, and every creative question compares the same dates', () => {
-  const selection = key => sql[key].slice(0, sql[key].indexOf('\n),\n'));
+  // Through the selected CTE: published, the calendar bounds and the period itself.
+  const selection = key => sql[key].slice(0, sql[key].indexOf('\n),\n', sql[key].indexOf('selected AS (')));
   for (const key of creativeQuestions) {
     assert.match(rawSql(key), /^-- @include latest_format$/m, `${key} uses the shared format`);
     // The format name appears once: inside latest_formats, over each creative's newest non-blank published format.

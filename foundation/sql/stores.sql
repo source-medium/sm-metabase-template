@@ -1,8 +1,9 @@
-WITH selected AS (
-  SELECT MIN(date) AS start_date, MAX(date) AS end_date
-  FROM `DATASET.rpt_executive_summary_daily`
-  WHERE {{date}} [[AND {{channel}}]]
+WITH published AS (
+  SELECT MIN(date) AS first_date, MAX(date) AS last_date
+  FROM (SELECT date FROM `DATASET.rpt_executive_summary_daily` WHERE TRUE) selected_calendar
+  WHERE {{date}}
 ),
+-- @include selected_period
 -- @include periods
 totals AS (
   SELECT
