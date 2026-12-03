@@ -13,8 +13,11 @@ WITH closed AS (
   SELECT closed.*, agent_replied.sm_ticket_key IS NOT NULL AND ticket_closed_at >= ticket_created_at AS is_agent_handled
   FROM closed LEFT JOIN agent_replied USING (sm_store_id, sm_ticket_key)
 )
-SELECT source_system, COALESCE(ticket_assignee_team_name,'Unassigned') AS team, CASE LOWER(ticket_communication_channel) WHEN 'email' THEN 'Email' WHEN 'chat' THEN 'Chat'
-      ELSE COALESCE(ticket_communication_channel,'Unknown') END AS channel, COUNT(*) AS closed_count,
+SELECT source_system,
+-- @include ticket_team
+  AS team,
+-- @include ticket_channel
+  AS channel, COUNT(*) AS closed_count,
  COUNTIF(is_agent_handled) AS agent_handled,
  ROUND(APPROX_QUANTILES(IF(is_agent_handled, TIMESTAMP_DIFF(ticket_closed_at,ticket_created_at,SECOND) / 3600.0, NULL),100)[SAFE_OFFSET(50)],1) AS resolution_hours,
  ROUND(100 * SAFE_DIVIDE(COUNTIF(is_ticket_one_touch), COUNT(*)), 1) AS one_touch_pct,
