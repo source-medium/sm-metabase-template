@@ -185,6 +185,7 @@ const stock = [[0, 8, 24, 13, 33], [3, 0, 9, 11, 4], [6, 21, 1, 16, 12]];
 const inventory = stock.flatMap((quantities, location) => quantities.map((quantity, item) => ({
   sku: 'SKU-' + (201 + item), product_title: products[item], inventory_location_name: inventoryLocations[location],
   snapshot_utc: dates.at(-1) + ' 08:00:00 UTC', inventory_quantity_available: quantity,
+  inventory_quantity_on_hand: quantity + item % 3, inventory_quantity_committed: item % 3, inventory_quantity_incoming: quantity ? 0 : 24,
 }))).sort((a, b) => a.inventory_quantity_available - b.inventory_quantity_available);
 const stockCover = products.map((product, i) => {
   const sku = 'SKU-' + (201 + i);
@@ -203,9 +204,14 @@ const openedByChannel = allocate(ticketArrivals.reduce((n, row) => n + row.ticke
 const fulfillment = [109, 88, 75, 65, 52, 41, 34, 28, 23, 18, 12, 9, 6, 4].map((age_hours, i) => ({
   store_id: 'store-1', order_name: '#' + (9250 + i), products: products[i % products.length],
   fulfillment_status: i % 4 === 0 ? 'Partially fulfilled' : 'Unfulfilled', remaining_units: 1 + i % 3, age_hours,
+  shopify_admin_url: 'https://admin.shopify.com/store/example-store/orders/' + (5550001000 + i),
 }));
 const tickets = [96, 77, 68, 52, 45, 35, 32, 21, 17, 14, 11, 8, 7, 3, 2].map((age_hours, i) => ({
-  sm_ticket_key: 'TKT-' + (1480 + i), ticket_status: 'Open', age_hours, ticket_priority:i%4===0?'High':'Normal',ticket_assignee_full_name:i%3===0?'Customer care':'Returns',
+  ticket_id: String(1480 + i), subject: ['Where is my order?', 'Change my shipping address', 'Start a return', 'Item arrived damaged',
+    'Discount code not applied'][i % 5], ticket_status: 'Open', age_hours, priority: i % 4 === 0 ? 'High' : 'Normal',
+  team: i % 3 === 0 ? 'Customer care' : 'Returns', channel: i % 2 ? 'Chat' : 'Email',
+  assignee: i % 5 === 4 ? 'Unassigned' : ['Sam Lee', 'Alex Kim', 'Riley Park'][i % 3],
+  help_desk_url: 'https://example.gorgias.com/app/ticket/' + (1480 + i),
 }));
 // Like the SQL, only bands with open records appear.
 function ageBands(queue) {
@@ -449,7 +455,7 @@ export const rows = {
     out_of_stock_positions: inventory.filter(r => r.inventory_quantity_available <= 0).length, latest_stock_day: new Intl.DateTimeFormat('en-GB', {day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})
       .format(new Date(dates.at(-1) + 'T08:00:00Z')), eligible_positions: inventory.length}],
   fulfillment, fulfillment_age: ageBands(fulfillment),
-  shopify_updates: [{updates_through: '28 Oct 2026 08:00 UTC'}], customer_service: tickets, service_age: ageBands(tickets),
+  shopify_updates: [{updates_through: '28 Oct 08:00'}], customer_service: tickets, service_age: ageBands(tickets),
   ticket_arrivals: ticketArrivals,
   attribution: channelOrders.map(([marketing_channel, attributed_orders]) => ({
     marketing_channel, attributed_orders, eligible_order_count: attributedOrders, share_of_orders_shown: attributed_orders / attributedOrders,

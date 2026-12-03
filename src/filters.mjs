@@ -11,6 +11,10 @@ import {VALID_SALES_CHANNELS, CHANNEL_NAMES} from '../foundation/questions.mjs';
 const choice = (values, fallback) => ({type: 'string/=', sectionId: 'string', required: true, default: [fallback],
   isMultiSelect: false, values_query_type: 'list', values_source_type: 'static-list', values_source_config: {values}});
 const text = {type: 'string/=', sectionId: 'string', isMultiSelect: false};
+// An optional choice: clear unless one of `values` ([value, label] pairs) is selected.
+const list = values => ({...text, values_query_type: 'list', values_source_type: 'static-list', values_source_config: {values}});
+// The open-record age bands foundation/sql/include/age_band.sql names, youngest first.
+export const AGE_BANDS = ['Under 1 day', '1–2 days', '2–3 days', '3–7 days', '7–30 days', '30–90 days', '90+ days', 'Age unknown'];
 // Last year, the Second comparison's default, matches the weekday for one day and the
 // calendar otherwise (foundation/sql/include/periods.sql); the next two are explicit.
 const comparisons = [['previous', 'Previous period'], ['last_year', 'Last year'], ['year', 'Same period last year'],
@@ -68,8 +72,8 @@ function registry({store, asOf}) {
     {id: 'segment', name: 'Acquisition segment', variable: 'text', ...text},
     // Cohorts read one acquisition sales channel, never the shared Channel: clear, the first
     // valid channel the scoped stores have cohorts for (foundation/sql/include/acquisition.sql).
-    {id: 'acquisition_channel', name: 'Acquisition sales channel', variable: 'text', ...text, values_query_type: 'list',
-      values_source_type: 'static-list', values_source_config: {values: VALID_SALES_CHANNELS.map(c => [c, CHANNEL_NAMES[c]])}},
+    {id: 'acquisition_channel', name: 'Acquisition sales channel', variable: 'text',
+      ...list(VALID_SALES_CHANNELS.map(c => [c, CHANNEL_NAMES[c]]))},
     {id: 'cohorts', name: 'Chart cohorts', variable: 'text', ...choice([['latest', 'Latest 6'], ['earliest', 'Earliest 6']], 'latest')},
     {id: 'rate', name: 'Rate measure', variable: 'text', ...choice([['retention', 'Monthly retention'],
       ['second_purchase', 'Purchased a second time']], 'retention')},
@@ -79,6 +83,20 @@ function registry({store, asOf}) {
     {id: 'population', name: 'Order population', variable: 'text', ...choice([['all', 'All orders'], ['valid', 'Valid orders']], 'all')},
     {id: 'order_search', name: 'Find an order', variable: 'text', ...text},
     {id: 'order', name: 'Order', variable: 'text', ...text},
+    // The worklists' own filters, shown on their lists. Each narrows every open record before a
+    // list keeps its 100, and each matches a name the list shows, so selecting a priority,
+    // team, channel, location or SKU in the list sets its filter.
+    {id: 'fulfillment_search', name: 'Find an open order', variable: 'text', ...text},
+    {id: 'fulfillment_status', name: 'Fulfillment status', variable: 'text',
+      ...list([['Unfulfilled', 'Unfulfilled'], ['Partially fulfilled', 'Partially fulfilled']])},
+    {id: 'waiting', name: 'Waiting', variable: 'text', ...list(AGE_BANDS.map(band => [band, band]))},
+    {id: 'ticket_search', name: 'Find a ticket', variable: 'text', ...text},
+    {id: 'ticket_priority', name: 'Priority', variable: 'text', ...text},
+    {id: 'ticket_team', name: 'Team', variable: 'text', ...text},
+    {id: 'ticket_channel', name: 'Ticket channel', variable: 'text', ...text},
+    {id: 'stock_search', name: 'Find stock', variable: 'text', ...text},
+    {id: 'inventory_location', name: 'Location', variable: 'text', ...text},
+    {id: 'inventory_sku', name: 'SKU', variable: 'text', ...text},
     {id: 'metric_search', name: 'Search metrics', variable: 'text', ...text},
     {id: 'source_table', name: 'Published source', variable: 'text', ...choice([['rpt_executive_summary_daily', 'Executive summary'],
       ['rpt_ad_performance_daily', 'Ad performance'], ['obt_orders', 'Orders'], ['obt_order_lines', 'Order lines'],

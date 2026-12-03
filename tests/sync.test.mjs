@@ -63,7 +63,7 @@ test('only source-state cards on the commerce dashboards hide when empty; dated 
       hidden.push(card.name);
     }
   }
-  assert.ok(hidden.includes('Currently open orders') && hidden.includes('Includes Shopify updates through'));
+  assert.ok(hidden.includes('Currently open orders') && hidden.includes('Shopify updates through (UTC)'));
   assert.ok(!hidden.includes('Data availability by store'));
 });
 
