@@ -27,9 +27,11 @@ Edit `foundation/sql/<key>.sql`. Keep the rules the checks enforce:
   adding `{{grain}}` to a question adds the Period filter to its dashboards.
 - SQL several questions share lives in `foundation/sql/include/`; a line
   `-- @include periods` stands for `include/periods.sql`. The `periods`
-  include turns a `selected` CTE (`start_date`, `end_date`) into the comparison
+  include turns a `selected` CTE (`start_date`, `end_date`, `has_gaps`) into the comparison
   periods, modeled on the App Starter's rules (its header names the
-  differences); questions with a comparison join their source to it. Take
+  differences). Join source dates between `period_ranges.range_start` and
+  `period_ranges.range_end` to honor disjoint
+  date selections. Those selections omit comparisons. Take
   `selected` from the source's include (`summary_selected`, `ads_selected`,
   `orders_selected` or `order_lines_selected`), or define `published` and
   include `selected_period`, and set `dateAlias: 'selected_calendar.date'` on
@@ -60,6 +62,11 @@ installer replaces that line's expression with the catalog's shared SQL snippet,
 so a later definition change reaches the question on refresh. The check compares
 each mapped line with the published definition in
 `contracts/dashboard-metrics-v1`, so the SQL you read is the SQL that runs.
+
+The cumulative trend sums daily values and calculates ratios from their totals.
+If a warehouse changes a metric to a nonadditive calculation such as a distinct
+count, or changes MER's operands, the installer applies those same snippets to
+the full date range for each point.
 
 ## Add a question
 

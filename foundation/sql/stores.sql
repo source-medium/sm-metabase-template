@@ -15,9 +15,9 @@ totals AS (
     SUM(ad_spend) AS ad_spend,
     SAFE_DIVIDE(SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), order_net_revenue, 0)), SUM(ad_spend)) AS mer,
     MAX(`DATASET.rpt_executive_summary_daily`.date) AS latest_date
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.rpt_executive_summary_daily`
-    ON `DATASET.rpt_executive_summary_daily`.date BETWEEN periods.start_date AND periods.end_date
+    ON `DATASET.rpt_executive_summary_daily`.date BETWEEN periods.range_start AND periods.range_end
   WHERE periods.position IN (1, 2) [[AND {{channel}}]]
   GROUP BY store_id, periods.position
 )

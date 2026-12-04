@@ -7,9 +7,9 @@ totals AS (
     periods.start_date,
     SUM(order_line_net_revenue) AS net_revenue,
     SUM(order_line_net_quantity) AS units
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.obt_order_lines`
-    ON DATE(`DATASET.obt_order_lines`.order_processed_at_local_datetime) BETWEEN periods.start_date AND periods.end_date
+    ON DATE(`DATASET.obt_order_lines`.order_processed_at_local_datetime) BETWEEN periods.range_start AND periods.range_end
   WHERE is_order_sm_valid = TRUE [[AND {{channel}}]] [[AND {{store}}]]
   GROUP BY periods.position, periods.start_date
 )

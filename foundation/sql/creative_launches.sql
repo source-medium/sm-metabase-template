@@ -6,14 +6,18 @@ WITH
 -- already running before the selection.
 selection_rows AS (
   SELECT
-    IF(launches.first_spend >= selected.start_date, DATE_TRUNC(launches.first_spend, WEEK(MONDAY)), NULL) AS launch_week,
+    launches.launch_week,
     -- @include creative_key
     AS creative_key,
     ad_spend,
     ad_clicks,
     ad_impressions,
     ad_platform_reported_revenue
-  FROM `DATASET.rpt_ad_performance_daily`
+  FROM (
+    SELECT * FROM (SELECT * FROM `DATASET.rpt_ad_performance_daily` WHERE TRUE
+      [[AND {{ad_platform}}]] [[AND {{store}}]] [[AND {{campaign}}]] [[AND {{campaign_id}}]] [[AND {{ad_set}}]] [[AND {{ad}}]]) selected_calendar
+    WHERE {{date}}
+  ) ads
   JOIN launches
     ON launches.creative_id = ad_creative_id AND launches.ad_platform =
       -- @include ad_platform_name
@@ -21,13 +25,13 @@ selection_rows AS (
     ON latest_formats.creative_id = ad_creative_id AND latest_formats.ad_platform =
       -- @include ad_platform_name
   CROSS JOIN selected
-  WHERE `DATASET.rpt_ad_performance_daily`.date BETWEEN selected.start_date AND selected.end_date AND ad_creative_id IS NOT NULL
-    [[AND {{ad_platform}}]] [[AND {{store}}]] [[AND {{campaign}}]] [[AND {{campaign_id}}]] [[AND {{ad_set}}]] [[AND {{ad}}]]
+  WHERE ads.date BETWEEN selected.start_date AND selected.end_date AND ad_creative_id IS NOT NULL
     -- @include creative_format_filter
 )
 SELECT
   IF(launch_week IS NULL,
-    CONCAT('Running before ', REPLACE(FORMAT_DATE('%b %e, %Y', selected.start_date), '  ', ' ')),
+    IF(selected.has_gaps, 'First spend outside selected dates',
+      CONCAT('Running before ', REPLACE(FORMAT_DATE('%b %e, %Y', selected.start_date), '  ', ' '))),
     CONCAT('Week of ', REPLACE(FORMAT_DATE('%b %e, %Y', launch_week), '  ', ' '))) AS launched,
   COUNT(DISTINCT IF(ad_spend > 0, creative_key, NULL)) AS creatives,
   SUM(ad_spend) AS ad_spend,
@@ -35,5 +39,5 @@ SELECT
   SAFE_DIVIDE(SUM(ad_clicks), SUM(ad_impressions)) AS click_through_rate,
   SAFE_DIVIDE(SUM(ad_platform_reported_revenue), SUM(ad_spend)) AS platform_roas
 FROM selection_rows CROSS JOIN selected
-GROUP BY launch_week, selected.start_date
+GROUP BY launch_week, selected.start_date, selected.has_gaps
 ORDER BY launch_week IS NULL, launch_week DESC

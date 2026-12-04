@@ -12,6 +12,7 @@
 -- @include calendar_bounds
 , selected AS (
   SELECT IF(published.last_date IS NULL, NULL, COALESCE(bounds.start_date, published.first_date)) AS start_date,
+    bounds.has_gaps,
     CASE
       WHEN published.last_date IS NULL THEN NULL
       WHEN bounds.end_date < DATE_SUB(CURRENT_DATE(), INTERVAL 2 DAY) THEN bounds.end_date

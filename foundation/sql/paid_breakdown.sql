@@ -18,9 +18,9 @@ spend AS (
       -- @include ad_platform_name
     END) AS name,
     SUM(ad_spend) AS ad_spend
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.rpt_ad_performance_daily`
-    ON `DATASET.rpt_ad_performance_daily`.date BETWEEN periods.start_date AND periods.end_date
+    ON `DATASET.rpt_ad_performance_daily`.date BETWEEN periods.range_start AND periods.range_end
   WHERE periods.position IN (1, 2) [[AND {{ad_platform}}]] [[AND {{store}}]] [[AND {{campaign}}]] [[AND {{campaign_id}}]] [[AND {{ad_set}}]] [[AND {{ad}}]]
   GROUP BY periods.position, breakdown_key
 )

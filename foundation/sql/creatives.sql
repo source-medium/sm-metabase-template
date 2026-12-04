@@ -35,9 +35,9 @@ creatives AS (
           IF(STARTS_WITH(ad_creative_facebook_url, 'https://'), ad_creative_facebook_url, NULL),
           IF(STARTS_WITH(ad_creative_instagram_url, 'https://'), ad_creative_instagram_url, NULL)) DESC
       LIMIT 1)[SAFE_OFFSET(0)] AS ad_url
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.rpt_ad_performance_daily`
-    ON `DATASET.rpt_ad_performance_daily`.date BETWEEN periods.start_date AND periods.end_date
+    ON `DATASET.rpt_ad_performance_daily`.date BETWEEN periods.range_start AND periods.range_end
   WHERE periods.position IN (1, 2) AND ad_creative_id IS NOT NULL
     [[AND {{ad_platform}}]] [[AND {{store}}]] [[AND {{campaign}}]] [[AND {{campaign_id}}]] [[AND {{ad_set}}]] [[AND {{ad}}]]
   GROUP BY periods.position, ad_platform, creative_id

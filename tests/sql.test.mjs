@@ -136,7 +136,12 @@ const creativeQuestions = ['creative_totals', 'creative_formats', 'creative_laun
 test('the Date filter applies to selected_calendar exactly where a question evaluates it there', () => {
   for (const question of questions.filter(q => q.sql === undefined)) {
     const dates = sql[question.key].match(/\{\{date\}\}/g)?.length ?? 0;
-    const onCalendar = sql[question.key].match(/\)\s*selected_calendar(?:\s+CROSS JOIN\s+\w+)?\s+WHERE\s+\{\{date\}\}/g)?.length ?? 0;
+    // A filter may also test the launch date in its SELECT list.
+    const scopedPredicates = [
+      /\)\s*selected_calendar(?:\s+CROSS JOIN\s+\w+)?\s+WHERE\s+\{\{date\}\}/g,
+      /IF\(\{\{date\}\},[^\n]+\n\s*FROM first_spend_dates selected_calendar\b/g,
+    ];
+    const onCalendar = scopedPredicates.reduce((n, pattern) => n + (sql[question.key].match(pattern)?.length ?? 0), 0);
     if (question.dateAlias === 'selected_calendar.date') assert.ok(dates > 0 && onCalendar === dates, `${question.key} filters only its calendar`);
     else assert.ok(!/\bselected_calendar\b/.test(sql[question.key]), `${question.key} needs dateAlias for its calendar`);
   }
