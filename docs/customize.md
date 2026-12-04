@@ -63,6 +63,11 @@ so a later definition change reaches the question on refresh. The check compares
 each mapped line with the published definition in
 `contracts/dashboard-metrics-v1`, so the SQL you read is the SQL that runs.
 
+The cumulative trend sums daily values and calculates ratios from their totals.
+If a warehouse changes a metric to a nonadditive calculation such as a distinct
+count, or changes MER's operands, the installer applies those same snippets to
+the full date range for each point.
+
 ## Add a question
 
 1. Add an entry to `questions` with a new `key`, a `name`, its `table`, the

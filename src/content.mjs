@@ -153,7 +153,25 @@ export function nativeCard(recipe, sql, options, table, metrics = []) {
 
 export const snippetName = (metric, options) => `SM ${scopeFor(options).slice(0, 8)} ${metric}`;
 
+// Only these four additive metrics and their published ratios can be rolled up
+// from one row per day. An independently updated catalog may use different math
+// (e.g. COUNT DISTINCT or a filtered ratio); its snippets still run over raw facts.
+function trendSupportsRunningSums(recipe, metrics) {
+  const calculation = name => metrics.find(metric => metric.name === name)?.calculation;
+  const {net_revenue, summary_orders, ad_spend, sessions, mer, net_revenue_per_summary_order} = recipe.metrics;
+  const additive = [net_revenue, summary_orders, ad_spend, sessions].every(name =>
+    ['sum', 'sum-where', 'count'].includes(calculation(name)?.[0]));
+  const ratio = calculation(mer);
+  return additive && ratio?.[0] === '/' && ratio[1]?.metric === net_revenue && ratio[2]?.metric === ad_spend &&
+    net_revenue_per_summary_order?.[0] === net_revenue && net_revenue_per_summary_order?.[1] === summary_orders;
+}
+
 export function sharedSqlCard(recipe, sql, options, table, ids, metrics = []) {
+  if (sql.includes('/* @running_sums */') && !trendSupportsRunningSums(recipe, metrics)) {
+    sql = sql.replace('TRUE /* @running_sums */', 'FALSE')
+      .replace('= days.day /* @trend_fact_day */',
+        "BETWEEN IF({{trend_values}} = 'cumulative', days.period_start, days.day) AND days.day\n    AND (days.position = 2 OR {{date}})");
+  }
   const tags = {};
   const use = metric => {
     const name = snippetName(metric, options);

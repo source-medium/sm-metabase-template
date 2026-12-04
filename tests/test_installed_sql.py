@@ -171,6 +171,31 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual([(str(r["date"])[:10], r["net_revenue"]) for r in cumulative],
                          [("2020-10-10", 80), ("2020-10-14", 80)])
 
+    def test_running_trend_preserves_missing_days_ratios_and_comparison_offsets(self):
+        table = "tenant_sm_transformed_v2.rpt_executive_summary_daily"
+        self.db.execute(f"""
+          DELETE FROM {table};
+          INSERT INTO {table} (date, sm_channel, order_net_revenue, order_count, ad_spend, website_sessions)
+          VALUES ('2020-10-08','online_dtc',20,2,10,3),
+                 ('2020-10-12','online_dtc',NULL,NULL,NULL,NULL),
+                 ('2020-10-14','online_dtc',90,2,30,4),
+                 ('2020-10-14','excluded',1000,90,15,20),
+                 ('2020-10-15','online_dtc',30,4,0,2)
+        """)
+        dates = "selected_calendar.date BETWEEN DATE '2020-10-11' AND DATE '2020-10-16'"
+        daily = query(self.db, "trend", date=dates, trend_values="'daily'")
+        self.assertEqual([(r["date"].day, r["net_revenue"], r["mer"]) for r in daily],
+                         [(12, None, None), (14, 90, 2), (15, 30, None)])
+        self.assertEqual([r["compare_net_revenue"] for r in daily], [None, 20, None])
+        cumulative = query(self.db, "trend", date=dates, trend_values="'cumulative'")
+        self.assertEqual([r["date"].day for r in cumulative], [12, 13, 14, 15, 16])
+        self.assertEqual([r["net_revenue"] for r in cumulative], [None, None, 90, 120, 120])
+        self.assertEqual([r["net_revenue_per_summary_order"] for r in cumulative], [None, None, 45, 20, 20])
+        self.assertEqual([r["sessions"] for r in cumulative], [None, None, 24, 26, 26])
+        self.assertAlmostEqual(cumulative[-1]["mer"], 120 / 45)
+        self.assertEqual([r["compare_net_revenue"] for r in cumulative], [None, None, 20, 20, 20])
+        self.assertEqual(cumulative[-1]["compare_mer"], 2)
+
     def test_negative_and_missing_money_in_the_mixed_unit_card(self):
         self.db.execute("UPDATE tenant_sm_transformed_v2.rpt_executive_summary_daily SET order_net_revenue = -1234.56 WHERE date = '2020-10-13'")
         self.db.execute("DELETE FROM tenant_sm_transformed_v2.rpt_executive_summary_daily WHERE year(date) = 2019")
