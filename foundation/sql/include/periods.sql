@@ -30,6 +30,7 @@ selection_shape AS (
       ELSE 'rolling'
     END AS kind
   FROM selected
+  WHERE NOT selected.has_gaps
 ),
 comparison_choices AS (
   SELECT 2 AS position, {{compare}} AS mode
@@ -92,9 +93,9 @@ comparison_candidates AS (
   CROSS JOIN selection_shape
 ),
 periods AS (
-  SELECT 1 AS position, 'Selected period' AS label, start_date, end_date FROM selected
+  SELECT 1 AS position, 'Selected period' AS label, start_date, end_date, has_gaps FROM selected
   UNION ALL
-  SELECT candidate.position, candidate.label, candidate.start_date, candidate.end_date
+  SELECT candidate.position, candidate.label, candidate.start_date, candidate.end_date, FALSE AS has_gaps
   FROM comparison_candidates candidate
   LEFT JOIN comparison_candidates first_comparison
     ON candidate.position = 3 AND first_comparison.position = 2
@@ -102,4 +103,16 @@ periods AS (
       AND first_comparison.end_date = candidate.end_date
   WHERE candidate.start_date IS NOT NULL AND candidate.end_date IS NOT NULL
     AND first_comparison.position IS NULL
+),
+-- Keep ordinary selections and comparison periods as single range joins. Split only
+-- disjoint selections into their requested days, one year at a time to bound each array.
+period_ranges AS (
+  SELECT position, start_date, end_date, COALESCE(date, start_date) AS range_start,
+    COALESCE(date, end_date) AS range_end
+  FROM (
+    SELECT periods.*, date FROM periods
+    LEFT JOIN UNNEST(GENERATE_ARRAY(IF(has_gaps, EXTRACT(YEAR FROM start_date), NULL), EXTRACT(YEAR FROM end_date))) year ON TRUE
+    LEFT JOIN UNNEST(GENERATE_DATE_ARRAY(GREATEST(start_date, DATE(year, 1, 1)), LEAST(end_date, DATE(year, 12, 31)))) date ON TRUE
+  ) selected_calendar
+  WHERE {{date}} OR date IS NULL
 ),

@@ -11,9 +11,9 @@ totals AS (
     SAFE_DIVIDE(SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), order_net_revenue, 0)), SUM(ad_spend)) AS mer,
     SAFE_DIVIDE(SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), order_net_revenue, 0)), SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), order_count, 0))) AS net_revenue_per_summary_order,
     SUM(website_sessions) AS sessions
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.rpt_executive_summary_daily`
-    ON `DATASET.rpt_executive_summary_daily`.date BETWEEN periods.start_date AND periods.end_date
+    ON `DATASET.rpt_executive_summary_daily`.date BETWEEN periods.range_start AND periods.range_end
   WHERE TRUE [[AND {{channel}}]] [[AND {{store}}]]
   GROUP BY periods.position, periods.start_date
 )

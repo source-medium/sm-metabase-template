@@ -12,9 +12,9 @@ formats AS (
       , NULL)) AS creatives,
     SAFE_DIVIDE(SUM(ad_clicks), SUM(ad_impressions)) AS click_through_rate,
     SAFE_DIVIDE(SUM(ad_platform_reported_revenue), SUM(ad_spend)) AS platform_roas
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.rpt_ad_performance_daily`
-    ON `DATASET.rpt_ad_performance_daily`.date BETWEEN periods.start_date AND periods.end_date
+    ON `DATASET.rpt_ad_performance_daily`.date BETWEEN periods.range_start AND periods.range_end
   LEFT JOIN latest_formats
     ON latest_formats.creative_id = ad_creative_id AND latest_formats.ad_platform =
       -- @include ad_platform_name

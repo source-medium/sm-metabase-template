@@ -24,9 +24,9 @@ lines AS (
     SUM(order_line_quantity) AS ordered_units,
     COUNTIF(order_line_id IS NOT NULL AND order_line_product_cost IS NULL) AS missing_cost_lines,
     COUNTIF(order_line_id IS NOT NULL AND order_line_product_cost = 0) AS zero_cost_lines
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.obt_order_lines`
-    ON DATE(`DATASET.obt_order_lines`.order_processed_at_local_datetime) BETWEEN periods.start_date AND periods.end_date
+    ON DATE(`DATASET.obt_order_lines`.order_processed_at_local_datetime) BETWEEN periods.range_start AND periods.range_end
   WHERE periods.position IN (1, 2) AND is_order_sm_valid = TRUE [[AND {{channel}}]] [[AND {{store}}]]
   GROUP BY periods.position, product_key
 ),

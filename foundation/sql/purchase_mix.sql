@@ -8,9 +8,9 @@ totals AS (
     SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), new_customer_order_count, 0)) AS new_orders,
     SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), repeat_customer_order_net_revenue, 0)) AS repeat_revenue,
     SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), repeat_customer_order_count, 0)) AS repeat_orders
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.rpt_executive_summary_daily`
-    ON `DATASET.rpt_executive_summary_daily`.date BETWEEN periods.start_date AND periods.end_date
+    ON `DATASET.rpt_executive_summary_daily`.date BETWEEN periods.range_start AND periods.range_end
   WHERE periods.position IN (1, 2) [[AND {{channel}}]] [[AND {{store}}]]
   GROUP BY periods.position
 ),

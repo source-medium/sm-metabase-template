@@ -13,12 +13,12 @@ totals AS (
       -- @include creative_key
       , NULL)) AS creatives,
     -- Read for the selection only: first spend looks back a year from it.
-    COUNT(DISTINCT IF(ad_spend > 0 AND launches.first_spend BETWEEN periods.start_date AND periods.end_date,
+    COUNT(DISTINCT IF(ad_spend > 0 AND launches.launch_week IS NOT NULL,
       -- @include creative_key
       , NULL)) AS new_creatives
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.rpt_ad_performance_daily`
-    ON `DATASET.rpt_ad_performance_daily`.date BETWEEN periods.start_date AND periods.end_date
+    ON `DATASET.rpt_ad_performance_daily`.date BETWEEN periods.range_start AND periods.range_end
   LEFT JOIN launches
     ON launches.creative_id = ad_creative_id AND launches.ad_platform =
       -- @include ad_platform_name

@@ -2,9 +2,9 @@ WITH
 -- @include summary_selected
 -- @include periods
 days AS (
-  SELECT periods.position, periods.start_date AS period_start, day
-  FROM periods, UNNEST(GENERATE_DATE_ARRAY(periods.start_date, periods.end_date)) day
-  WHERE periods.position IN (1, 2)
+  SELECT position, start_date AS period_start, day
+  FROM period_ranges, UNNEST(GENERATE_DATE_ARRAY(range_start, range_end)) day
+  WHERE position IN (1, 2)
 ),
 measures AS (
   SELECT
@@ -18,9 +18,11 @@ measures AS (
     SAFE_DIVIDE(SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), order_net_revenue, 0)), SUM(ad_spend)) AS mer,
     SUM(website_sessions) AS sessions
   FROM days
-  JOIN `DATASET.rpt_executive_summary_daily`
-    ON `DATASET.rpt_executive_summary_daily`.date BETWEEN IF({{trend_values}} = 'cumulative', days.period_start, days.day) AND days.day
-  WHERE TRUE [[AND {{channel}}]] [[AND {{store}}]]
+  JOIN (
+    SELECT * FROM `DATASET.rpt_executive_summary_daily` WHERE TRUE [[AND {{channel}}]] [[AND {{store}}]]
+  ) selected_calendar
+    ON selected_calendar.date BETWEEN IF({{trend_values}} = 'cumulative', days.period_start, days.day) AND days.day
+    AND (days.position = 2 OR {{date}})
   GROUP BY days.position, days.period_start, days.day
 )
 SELECT
