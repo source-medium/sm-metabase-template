@@ -32,6 +32,75 @@ test('transport, HTTP and JSON failures never expose response bodies or authenti
   assert.throws(() => client('http://localhost', 'token\r\nheader: bad'));
 });
 
+test('an interrupted GET discards its partial body and makes at most one fresh request', async () => {
+  const interrupted = () => ({
+    ok: true,
+    body: ReadableStream.from((async function* () {
+      yield Buffer.from('{"partial":');
+      throw new DOMException('private upstream detail', 'TimeoutError');
+    })()),
+  });
+  for (const recovers of [true, false]) {
+    const signals = [];
+    const api = client('https://example.com', 'token', {fetch: async (_url, init) => {
+      signals.push(init.signal);
+      return recovers && signals.length === 2 ? new Response('{"complete":true}') : interrupted();
+    }});
+    if (recovers) assert.deepEqual(await api('GET', '/api/dashboard/1'), {complete: true});
+    else await assert.rejects(api('GET', '/api/dashboard/1'), /^Error: Metabase GET \/api\/dashboard\/1: connection failed or timed out\.$/);
+    assert.equal(signals.length, 2);
+    assert.notEqual(signals[0], signals[1]);
+  }
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    let calls = 0;
+    const api = client('https://example.com', 'token', {fetch: async () => { calls++; return interrupted(); }});
+    await assert.rejects(api(method, '/api/card/1'), /connection failed or timed out/);
+    assert.equal(calls, 1, method);
+  }
+});
+
+test('a stalled body is cancelled at the attempt deadline even when the transport already returned headers', async t => {
+  const deadline = new AbortController();
+  const nextDeadline = new AbortController();
+  let signals = 0;
+  t.mock.method(AbortSignal, 'timeout', () => ++signals === 1 ? deadline.signal : nextDeadline.signal);
+  let attempts = 0, cancellations = 0;
+  const api = client('https://example.com', 'token', {fetch: async () => {
+    if (++attempts === 2) return new Response('{"complete":true}');
+    return new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Buffer.from('{"partial":')); },
+      pull() { setImmediate(() => deadline.abort(new DOMException('expired', 'TimeoutError'))); },
+      cancel() { cancellations++; },
+    }));
+  }});
+  assert.deepEqual(await api('GET', '/api/dashboard/1'), {complete: true});
+  assert.equal(attempts, 2);
+  assert.equal(cancellations, 1);
+});
+
+test('a socket reset before headers retries a GET, while protocol failures keep their original outcome', async () => {
+  let calls = 0;
+  const api = client('https://example.com', 'token', {fetch: async () => {
+    if (++calls === 1) throw new TypeError('fetch failed', {cause: {code: 'UND_ERR_SOCKET'}});
+    return new Response('[]');
+  }});
+  assert.deepEqual(await api('GET', '/api/card'), []);
+  assert.equal(calls, 2);
+
+  const chunk = Buffer.alloc(1024 * 1024);
+  for (const [response, expected] of [
+    [() => new Response('', {status: 401}), {status: 401}],
+    [() => new Response('', {status: 503}), {status: 503}],
+    [() => new Response('broken'), /invalid JSON response/],
+    [() => ({ok: true, body: ReadableStream.from((async function* () { for (let i = 0; i <= 256; i++) yield chunk; })())}), /exceeds the protocol size limit/],
+  ]) {
+    let attempts = 0;
+    const api = client('https://example.com', 'token', {fetch: async () => { attempts++; return response(); }});
+    await assert.rejects(api('GET', '/api/card'), expected);
+    assert.equal(attempts, 1);
+  }
+});
+
 test('catalog and dictionary reads use metadata, group repeated columns and reject truncation', async () => {
   const calls = [];
   const api = async (method, path, body) => {
