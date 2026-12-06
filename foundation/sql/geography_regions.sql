@@ -7,9 +7,9 @@ located AS (
 -- @include location
     sm_order_key,
     order_net_revenue
-  FROM periods
+  FROM period_ranges periods
   JOIN `DATASET.obt_orders`
-    ON DATE(`DATASET.obt_orders`.order_processed_at_local_datetime) BETWEEN periods.start_date AND periods.end_date
+    ON DATE(`DATASET.obt_orders`.order_processed_at_local_datetime) BETWEEN periods.range_start AND periods.range_end
   WHERE periods.position IN (1, 2) AND is_order_sm_valid = TRUE [[AND {{channel}}]] [[AND {{store}}]]
 ),
 regions AS (

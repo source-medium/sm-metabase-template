@@ -12,35 +12,52 @@ export function metabaseUrl(value) {
   return url.href.replace(/\/$/, '');
 }
 
+async function readChunks(response, signal) {
+  const chunks = [];
+  let size = 0;
+  // Keep the deadline attached to the body after fetch has returned the headers.
+  const body = response.body?.pipeThrough(new TransformStream(), {signal});
+  for await (const chunk of body ?? []) {
+    size += chunk.length;
+    // Card and dashboard lists grow with the instance. Bound a single response
+    // at roughly 40,000 cards (about 6 KB each on v0.64.1).
+    if (size > MAX_RESPONSE_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return chunks;
+}
+
 export function client(url, token, {session = false, fetch: request = globalThis.fetch} = {}) {
   const base = metabaseUrl(url);
   if (!token || /[\r\n]/.test(token)) throw new Error('The Metabase token file is empty or invalid.');
   return async (method, path, body) => {
-    let response;
-    try {
-      response = await request(base + path, {
-        method, redirect: 'error', signal: AbortSignal.timeout(60000),
-        headers: {'Content-Type': 'application/json', Accept: 'application/json',
-          [session ? 'X-Metabase-Session' : 'X-API-Key']: token},
-        ...(body === undefined ? {} : {body: JSON.stringify(body)}),
-      });
-    } catch {
-      throw new Error(`Metabase ${method} ${path}: connection failed or timed out.`);
+    for (let attempt = 1; ; attempt++) {
+      const signal = AbortSignal.timeout(60_000);
+      let response, chunks;
+      try {
+        response = await request(base + path, {
+          method, redirect: 'error', signal,
+          headers: {'Content-Type': 'application/json', Accept: 'application/json',
+            [session ? 'X-Metabase-Session' : 'X-API-Key']: token},
+          ...(body === undefined ? {} : {body: JSON.stringify(body)}),
+        });
+        if (response.ok) chunks = await readChunks(response, signal);
+      } catch (error) {
+        // A 200 can still lose its body in transit. Start the read again from
+        // byte zero. A write whose reply was lost may already have applied.
+        const code = error?.cause?.code;
+        const interrupted = response?.ok || signal.aborted || code === 'UND_ERR_SOCKET' || code === 'ECONNRESET';
+        if (method === 'GET' && attempt === 1 && interrupted) continue;
+        throw new Error(`Metabase ${method} ${path}: connection failed or timed out.`);
+      }
+      // The status lets a caller tell a deleted object (404) from a failure.
+      if (!response.ok) throw Object.assign(new Error(`Metabase ${method} ${path}: HTTP ${response.status}.`), {status: response.status});
+      if (chunks === null) throw new Error(`Metabase ${path}: response exceeds the protocol size limit.`);
+      try {
+        const bytes = Buffer.concat(chunks);
+        return bytes.length ? JSON.parse(bytes.toString()) : null;
+      } catch { throw new Error(`Metabase ${path}: invalid JSON response.`); }
     }
-    // The status lets a caller tell a deleted object (404) from a failure.
-    if (!response.ok) throw Object.assign(new Error(`Metabase ${method} ${path}: HTTP ${response.status}.`), {status: response.status});
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of response.body ?? []) {
-      size += chunk.length;
-      // Card and dashboard lists grow with the customer's instance (about 6 KB
-      // per card on v0.64.1). This bounds memory, roughly 40,000 cards, rather
-      // than turning an established instance away.
-      if (size > MAX_RESPONSE_BYTES) throw new Error(`Metabase ${path}: response exceeds the protocol size limit.`);
-      chunks.push(chunk);
-    }
-    try { return size ? JSON.parse(Buffer.concat(chunks).toString()) : null; }
-    catch { throw new Error(`Metabase ${path}: invalid JSON response.`); }
   };
 }
 

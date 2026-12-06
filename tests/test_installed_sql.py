@@ -158,6 +158,44 @@ class InstalledSql(unittest.TestCase):
         same = query(self.db, "comparison", compare="'last_year'", compare2="'last_year'")
         self.assertEqual([r["period"] for r in same], ["Selected period", "Same period last year"], "a repeated comparison shows once")
 
+    def test_disjoint_dates_match_across_totals_and_trends(self):
+        dates = "selected_calendar.date IN (DATE '2020-10-10', DATE '2020-10-14')"
+        kpi, = query(self.db, "kpis", date=dates)
+        self.assertEqual(kpi["net_revenue"], 80)
+        self.assertIsNone(kpi["compare_net_revenue"])
+        self.assertIsNone(kpi["compare2_net_revenue"])
+        self.assertEqual(query(self.db, "business", date=dates)[0]["net_revenue"], 80)
+        daily = query(self.db, "trend", date=dates, trend_values="'daily'")
+        cumulative = query(self.db, "trend", date=dates, trend_values="'cumulative'")
+        self.assertEqual([(str(r["date"])[:10], r["net_revenue"]) for r in daily], [("2020-10-10", 80)])
+        self.assertEqual([(str(r["date"])[:10], r["net_revenue"]) for r in cumulative],
+                         [("2020-10-10", 80), ("2020-10-14", 80)])
+
+    def test_running_trend_preserves_missing_days_ratios_and_comparison_offsets(self):
+        table = "tenant_sm_transformed_v2.rpt_executive_summary_daily"
+        self.db.execute(f"""
+          DELETE FROM {table};
+          INSERT INTO {table} (date, sm_channel, order_net_revenue, order_count, ad_spend, website_sessions)
+          VALUES ('2020-10-08','online_dtc',20,2,10,3),
+                 ('2020-10-12','online_dtc',NULL,NULL,NULL,NULL),
+                 ('2020-10-14','online_dtc',90,2,30,4),
+                 ('2020-10-14','excluded',1000,90,15,20),
+                 ('2020-10-15','online_dtc',30,4,0,2)
+        """)
+        dates = "selected_calendar.date BETWEEN DATE '2020-10-11' AND DATE '2020-10-16'"
+        daily = query(self.db, "trend", date=dates, trend_values="'daily'")
+        self.assertEqual([(r["date"].day, r["net_revenue"], r["mer"]) for r in daily],
+                         [(12, None, None), (14, 90, 2), (15, 30, None)])
+        self.assertEqual([r["compare_net_revenue"] for r in daily], [None, 20, None])
+        cumulative = query(self.db, "trend", date=dates, trend_values="'cumulative'")
+        self.assertEqual([r["date"].day for r in cumulative], [12, 13, 14, 15, 16])
+        self.assertEqual([r["net_revenue"] for r in cumulative], [None, None, 90, 120, 120])
+        self.assertEqual([r["net_revenue_per_summary_order"] for r in cumulative], [None, None, 45, 20, 20])
+        self.assertEqual([r["sessions"] for r in cumulative], [None, None, 24, 26, 26])
+        self.assertAlmostEqual(cumulative[-1]["mer"], 120 / 45)
+        self.assertEqual([r["compare_net_revenue"] for r in cumulative], [None, None, 20, 20, 20])
+        self.assertEqual(cumulative[-1]["compare_mer"], 2)
+
     def test_negative_and_missing_money_in_the_mixed_unit_card(self):
         self.db.execute("UPDATE tenant_sm_transformed_v2.rpt_executive_summary_daily SET order_net_revenue = -1234.56 WHERE date = '2020-10-13'")
         self.db.execute("DELETE FROM tenant_sm_transformed_v2.rpt_executive_summary_daily WHERE year(date) = 2019")
@@ -171,6 +209,22 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual(baseline["period"], "Same period last year")
         self.assertIsNone(baseline["period_net_revenue"])
         self.assertIsNone(baseline["net_revenue_change"])
+
+    def test_launch_in_an_unselected_gap_is_already_running(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.rpt_ad_performance_daily AS
+          SELECT day::date AS date, 'meta_ads' AS source_system, 'video' AS ad_creative_format,
+            creative AS ad_creative_id, spend AS ad_spend, 0 AS ad_platform_reported_revenue,
+            3 AS ad_clicks, 10 AS ad_impressions
+          FROM (VALUES ('2020-10-10', 'early', 5), ('2020-10-12', 'gap', 30),
+                       ('2020-10-14', 'gap', 20)) f(day, creative, spend)
+        """)
+        dates = "selected_calendar.date IN (DATE '2020-10-10', DATE '2020-10-14')"
+        total, = query(self.db, "creative_totals", date=dates)
+        self.assertEqual((total["creatives"], total["new_creatives"], total["ad_spend"]), (2, 1, 25))
+        cohorts = query(self.db, "creative_launches", date=dates)
+        self.assertEqual([(r["launched"], r["ad_spend"]) for r in cohorts],
+                         [("Week of Oct 5, 2020", 5), ("First spend outside selected dates", 20)])
 
     def test_new_creatives_require_spend_in_the_selected_campaign(self):
         self.db.execute("""

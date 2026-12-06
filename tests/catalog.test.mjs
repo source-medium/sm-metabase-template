@@ -197,3 +197,25 @@ test('a boolean column filter compiles where the model has that boolean', () => 
     {has_filter: true, filter_condition: 'is_order_sm_valid'})], [model], options.dataset, documented([model]));
   assert.equal(sqlExpression(catalog.metrics[0], catalog.metrics), 'SUM(IF(`is_order_sm_valid`, `order_net_revenue`, 0))');
 });
+
+test('trend rollups use an equijoin for additive catalog metrics and exact facts for other definitions', () => {
+  function trendQuery(metrics) {
+    const catalog = compileCatalog(metrics, tables, options.dataset, documented(tables));
+    return definitions(catalog, tables, foundationSql(), options).nodes
+      .find(n => n.key === 'question:trend').body(new Map()).dataset_query.native.query;
+  }
+  const equality = /ON selected_calendar\.date = days\.day/;
+  assert.match(trendQuery(rows), equality);
+  assert.match(trendQuery(rows.map(r => r.metric_name === 'order_net_revenue_summary'
+    ? {...r, calculation: 'SUM(order_gross_revenue)'} : r)), equality);
+  for (const [name, calculation] of [
+    ['order_count_summary', 'COUNT(DISTINCT sm_store_id)'],
+    ['marketing_efficiency_ratio_summary', 'total_ad_spend_summary / order_net_revenue_summary'],
+  ]) {
+    const fallback = trendQuery(rows.map(r => r.metric_name === name ? {...r, calculation} : r));
+    assert.match(fallback, /ON selected_calendar\.date BETWEEN IF\(/);
+    assert.match(fallback, /AND \(days\.position = 2 OR \{\{date\}\}\)/);
+    assert.match(fallback, /'cumulative' AND FALSE AS running_sums/);
+    assert.match(fallback, /\{\{snippet: [^}]*marketing_efficiency_ratio_summary/);
+  }
+});
