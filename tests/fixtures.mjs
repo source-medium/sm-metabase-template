@@ -167,6 +167,9 @@ const commerceFields = {
     "source_system": "type/Text",
     "inventory_location_type": "type/Text",
     "inventory_quantity_available": "type/Integer",
+    "inventory_quantity_committed": "type/Integer",
+    "inventory_quantity_incoming": "type/Integer",
+    "inventory_quantity_on_hand": "type/Integer",
     "is_inventory_default_total_eligible": "type/Boolean",
     "is_inventory_quantity_eligible": "type/Boolean",
     "product_title": "type/Text",
@@ -197,9 +200,12 @@ const commerceFields = {
     "ticket_created_at": "type/DateTime",
     "ticket_created_at_local_datetime": "type/DateTime",
     "ticket_csat_score": "type/Integer",
+    "ticket_id": "type/Text",
     "ticket_priority": "type/Text",
     "ticket_closed_at": "type/DateTime",
-    "ticket_status": "type/Text"
+    "ticket_status": "type/Text",
+    "ticket_subject": "type/Text",
+    "ticket_url": "type/Text"
   },
   "obt_customer_support_ticket_messages": {
     "is_message_from_agent": "type/Boolean",
@@ -220,6 +226,7 @@ const commerceFields = {
     "first_fulfilled_at": "type/Text",
     "first_in_transit_at": "type/Text",
     "fulfillable_quantity": "type/Text",
+    "order_admin_url": "type/Text",
     "order_created_at": "type/Text",
     "order_fulfillment_status": "type/Text",
     "orders_synced_at": "type/DateTime",

@@ -654,8 +654,9 @@ class InstalledSql(unittest.TestCase):
     def test_spam_is_never_support_work(self):
         self.db.execute("""
           CREATE TABLE tenant_sm_transformed_v2.obt_customer_support_tickets AS
-          SELECT 'one' AS sm_store_id, key AS sm_ticket_key, 'open' AS ticket_status, 'Normal' AS ticket_priority,
-                 'Agent' AS ticket_assignee_full_name, 'email' AS ticket_communication_channel, false AS is_ticket_from_agent,
+          SELECT 'one' AS sm_store_id, key AS sm_ticket_key, key AS ticket_id, 'Subject' AS ticket_subject, NULL::varchar AS ticket_url,
+                 'open' AS ticket_status, 'Normal' AS ticket_priority, 'Agent' AS ticket_assignee_full_name,
+                 'Support' AS ticket_assignee_team_name, 'email' AS ticket_communication_channel, false AS is_ticket_from_agent,
                  TIMESTAMP '2020-10-12 08:00:00' AS ticket_created_at, TIMESTAMP '2020-10-12 08:00:00' AS ticket_created_at_local_datetime,
                  spam AS is_ticket_spam
           FROM (VALUES ('real', false), ('unknown', NULL), ('spam', true)) t(key, spam);
@@ -663,7 +664,7 @@ class InstalledSql(unittest.TestCase):
           SELECT 'one' AS sm_store_id, 'spam' AS sm_ticket_key, true AS is_message_from_agent, true AS is_message_public,
             TIMESTAMP '2020-10-12 09:00:00' AS message_sent_at
         """)
-        self.assertEqual({r["sm_ticket_key"] for r in query(self.db, "customer_service")}, {"real", "unknown"})
+        self.assertEqual({r["ticket_id"] for r in query(self.db, "customer_service")}, {"real", "unknown"})
         self.assertEqual({r["backlog_total"] for r in query(self.db, "service_age")}, {2})
         created = "CAST(ticket_created_at_local_datetime AS DATE) = DATE '2020-10-12'"
         self.assertEqual([r["tickets_received"] for r in query(self.db, "ticket_arrivals", date=created)], [2])
@@ -690,8 +691,11 @@ class InstalledSql(unittest.TestCase):
           SELECT sm_store_id, synced::timestamptz AS orders_synced_at
           FROM (VALUES ('a','2020-10-13 08:00:00Z'), ('a','2020-10-13 08:00:00Z'), ('b','2020-10-13 06:30:00Z')) t(sm_store_id, synced)
         """)
-        self.assertEqual(query(self.db, "shopify_updates"), [{"updates_through": "13 Oct 2020 06:30 UTC"}])
-        self.assertEqual(query(self.db, "shopify_updates", store="sm_store_id='a'"), [{"updates_through": "13 Oct 2020 08:00 UTC"}])
+        same_year = "2020-12-31T23:00:00Z"
+        self.assertEqual(query(self.db, "shopify_updates", clock=same_year), [{"updates_through": "13 Oct 06:30"}])
+        self.assertEqual(query(self.db, "shopify_updates", clock=same_year, store="sm_store_id='a'"), [{"updates_through": "13 Oct 08:00"}])
+        # A change from an earlier year, such as a store that stopped syncing, shows its year instead of a time.
+        self.assertEqual(query(self.db, "shopify_updates", clock="2021-01-01T01:00:00Z"), [{"updates_through": "13 Oct 2020"}])
         self.assertEqual(query(self.db, "shopify_updates", store="sm_store_id='none'"), [])
 
     def test_age_bands_include_the_records_beyond_the_worklist(self):
@@ -699,10 +703,10 @@ class InstalledSql(unittest.TestCase):
           CREATE TABLE tenant_sm_transformed_v2.rpt_shopify_order_fulfillment AS
           SELECT 'store' AS sm_store_id, CAST(i AS varchar) AS order_id, CAST(i AS varchar) AS order_name, 'Product' AS order_product_titles_csv,
             'unfulfilled' AS order_fulfillment_status, 1 AS fulfillable_quantity,
-            now() - i * INTERVAL '1 hour' AS order_created_at FROM range(125) AS t(i)
+            now() - i * INTERVAL '1 hour' AS order_created_at, NULL::varchar AS order_admin_url FROM range(125) AS t(i)
         """)
         self.db.execute("""INSERT INTO tenant_sm_transformed_v2.rpt_shopify_order_fulfillment
-                           VALUES ('store', 'old', 'old', 'Product', 'unfulfilled', 1, now() - INTERVAL '100 days')""")
+                           VALUES ('store', 'old', 'old', 'Product', 'unfulfilled', 1, now() - INTERVAL '100 days', NULL)""")
         self.assertEqual(len(query(self.db, "fulfillment")), 100)
         bands = query(self.db, "fulfillment_age")
         self.assertEqual(sum(band["queue_records"] for band in bands), 126)
@@ -716,6 +720,92 @@ class InstalledSql(unittest.TestCase):
         self.db.execute("UPDATE tenant_sm_transformed_v2.rpt_shopify_order_fulfillment SET order_fulfillment_status='fulfilled'")
         self.assertEqual(query(self.db, "fulfillment_age"), [{"age_band":"Queue clear","queue_records":0,"backlog_total":0}])
         self.assertEqual(query(self.db, "fulfillment_age", store="sm_store_id='unconnected'"), [])
+
+    def test_fulfillment_filters_reach_every_outstanding_order(self):
+        # 150 orders, each n hours old: the list keeps the 100 oldest, and the filters search all of them.
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.rpt_shopify_order_fulfillment AS
+          SELECT 'store' AS sm_store_id, CAST(1000 + i AS varchar) AS order_id, '#' || CAST(1000 + i AS varchar) AS order_name,
+            'Product' AS order_product_titles_csv, IF(i % 2 = 0, 'unfulfilled', 'partial') AS order_fulfillment_status,
+            1 AS fulfillable_quantity, now() - i * INTERVAL '1 hour' AS order_created_at,
+            IF(i = 3, 'http://admin.example/orders/1003', 'https://admin.shopify.com/store/store/orders/' || CAST(1000 + i AS varchar))
+              AS order_admin_url
+          FROM range(150) AS t(i)
+        """)
+        names = lambda **filters: [r["order_name"] for r in query(self.db, "fulfillment", **filters)]
+        oldest = names()
+        self.assertEqual((len(oldest), oldest[0]), (100, "#1149"))
+        self.assertNotIn("#1003", oldest)
+        # A search finds an order outside the oldest 100, by name with or without # and by ID.
+        self.assertEqual(names(fulfillment_search="'1003'"), ["#1003"])
+        self.assertEqual(names(fulfillment_search="' #1003 '"), ["#1003"])
+        self.assertEqual(names(fulfillment_search="'100'"), [f"#100{n}" for n in range(9, -1, -1)])
+        partial = names(fulfillment_status="'Partially fulfilled'")
+        self.assertEqual((len(partial), partial[-1]), (75, "#1001"))
+        self.assertEqual(names(waiting="'Under 1 day'"), [f"#{1000 + n}" for n in range(23, -1, -1)])
+        self.assertEqual(names(waiting="'2–3 days'", fulfillment_status="'Unfulfilled'"),
+                         [f"#{1000 + n}" for n in range(70, 47, -2)])
+        self.assertEqual(names(waiting="'Age unknown'"), [])
+        links = {r["order_name"]: r["shopify_admin_url"] for r in query(self.db, "fulfillment", fulfillment_search="'100'")}
+        self.assertEqual(links["#1004"], "https://admin.shopify.com/store/store/orders/1004")
+        self.assertIsNone(links["#1003"], "only a web address opens as a link")
+
+    def test_ticket_filters_match_the_names_the_list_shows(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.obt_customer_support_tickets AS
+          SELECT 'one' AS sm_store_id, 'k' || CAST(i AS varchar) AS sm_ticket_key, CAST(5000 + i AS varchar) AS ticket_id,
+            IF(i = 7, NULL, 'Where is order ' || CAST(i AS varchar)) AS ticket_subject, 'open' AS ticket_status,
+            now() - i * INTERVAL '1 hour' AS ticket_created_at, false AS is_ticket_spam,
+            IF(i % 3 = 0, 'high', IF(i % 3 = 1, '', NULL)) AS ticket_priority,
+            IF(i % 2 = 0, 'Returns', NULL) AS ticket_assignee_team_name,
+            IF(i % 4 = 0, 'EMAIL', IF(i % 4 = 1, 'sms', NULL)) AS ticket_communication_channel,
+            IF(i % 5 = 0, 'Agent', NULL) AS ticket_assignee_full_name,
+            IF(i = 9, 'ftp://desk/9', 'https://acme.gorgias.com/app/ticket/' || CAST(5000 + i AS varchar)) AS ticket_url
+          FROM range(130) AS t(i)
+        """)
+        rows = lambda **filters: query(self.db, "customer_service", **filters)
+        oldest = rows()
+        self.assertEqual((len(oldest), oldest[0]["ticket_id"]), (100, "5129"))
+        by_id = {r["ticket_id"]: r for r in rows(ticket_search="' 5000 '")}
+        self.assertEqual(set(by_id), {"5000"}, "an exact ticket ID, or text in a subject")
+        [found] = rows(ticket_search="'5007'")
+        self.assertEqual((found["subject"], found["priority"], found["team"], found["channel"], found["assignee"]),
+                         ("No subject", "No priority", "Unassigned", "Unknown", "Unassigned"))
+        self.assertEqual({r["ticket_id"] for r in rows(ticket_search="'ORDER 12'")}, {"5012"} | {f"51{n}" for n in range(20, 30)})
+        self.assertEqual(len(rows(ticket_priority="'high'")), 44)
+        self.assertEqual(len(rows(ticket_priority="'No priority'")), 86)
+        self.assertEqual(len(rows(ticket_team="'Unassigned'")), 65)
+        self.assertEqual({r["channel"] for r in rows(ticket_channel="'Email'")}, {"Email"})
+        self.assertEqual(len(rows(ticket_channel="'Email'", ticket_team="'Returns'")), 33)
+        self.assertEqual(len(rows(ticket_channel="'Unknown'")), 64)
+        self.assertEqual(by_id["5000"]["help_desk_url"], "https://acme.gorgias.com/app/ticket/5000")
+        [odd] = rows(ticket_search="'5009'")
+        self.assertIsNone(odd["help_desk_url"], "only a web address opens as a link")
+
+    def test_inventory_filters_and_the_sku_drilldown(self):
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.obt_inventory_positions AS
+          SELECT 'one' AS sm_store_id, 'shopify' AS source_system, 'physical' AS inventory_location_type,
+            true AS is_inventory_default_total_eligible, true AS is_inventory_quantity_eligible,
+            'Loc ' || CAST(i % 3 AS varchar) AS inventory_location_name, 'SKU-' || CAST(i // 3 AS varchar) AS sku,
+            'Tee ' || CAST(i // 3 AS varchar) AS product_title, IF(i // 3 = 41, 'Blue / XL', 'Default') AS product_variant_title,
+            i AS inventory_quantity_available, i + 2 AS inventory_quantity_on_hand, 2 AS inventory_quantity_committed,
+            5 AS inventory_quantity_incoming, now() AS inventory_snapshot_at, CAST(i AS varchar) AS sm_inventory_position_key
+          FROM range(150) AS t(i)
+        """)
+        rows = lambda **filters: query(self.db, "inventory", **filters)
+        lowest = rows()
+        self.assertEqual((len(lowest), lowest[-1]["inventory_quantity_available"]), (100, 99))
+        [first] = lowest[:1]
+        self.assertEqual((first["inventory_quantity_on_hand"], first["inventory_quantity_committed"], first["inventory_quantity_incoming"]),
+                         (2, 2, 5))
+        # The drilldown: one SKU at every location, even beyond the lowest 100.
+        self.assertEqual([r["inventory_location_name"] for r in rows(inventory_sku="'SKU-45'")], ["Loc 0", "Loc 1", "Loc 2"])
+        self.assertEqual({r["inventory_location_name"] for r in rows(inventory_location="'Loc 2'")}, {"Loc 2"})
+        self.assertEqual(len(rows(inventory_location="'Loc 2'")), 50)
+        self.assertEqual({r["sku"] for r in rows(stock_search="'tee 49'")}, {"SKU-49"})
+        self.assertEqual({r["sku"] for r in rows(stock_search="'blue'")}, {"SKU-41"})
+        self.assertEqual(len(rows(stock_search="'sku-4'", inventory_location="'Loc 0'")), 11)
 
     def test_attribution_model_totals_survive_the_table_limit(self):
         self.db.execute("""
