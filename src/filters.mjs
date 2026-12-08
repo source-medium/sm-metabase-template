@@ -80,7 +80,7 @@ function registry({store, asOf}) {
     {id: 'value', name: 'Value measure', variable: 'text', ...choice([['ltv', 'Gross profit LTV'], ['ltr', 'Revenue LTR']], 'ltv')},
     {id: 'country', name: 'Shipping country', variable: 'text', ...text},
     {id: 'region', name: 'Shipping region', variable: 'text', ...text},
-    {id: 'population', name: 'Order population', variable: 'text', ...choice([['all', 'All orders'], ['valid', 'Valid orders']], 'all')},
+    {id: 'population', name: 'Order population', variable: 'text', ...choice([['all', 'All orders'], ['valid', 'Valid orders']], 'valid')},
     {id: 'order_search', name: 'Find an order', variable: 'text', ...text},
     {id: 'order', name: 'Order', variable: 'text', ...text},
     // The worklists' own filters, shown on their lists. Each narrows every open record before a
