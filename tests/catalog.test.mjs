@@ -113,15 +113,15 @@ test('a column-list filter compiles to a conditional sum in metrics, snippets an
   assert.deepEqual(catalog.unsupported, []);
   const net = catalog.metrics.find(m => m.name === 'order_net_revenue_summary');
   assert.deepEqual(net.calculation, ['sum-where', {field: 'order_net_revenue'},
-    {column: 'sm_channel', values: ['online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop']}]);
+    {column: 'sm_channel', values: ['online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com']}]);
   assert.equal(sqlExpression(net, catalog.metrics),
-    "SUM(IF(`sm_channel` IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), `order_net_revenue`, 0))");
+    "SUM(IF(`sm_channel` IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com'), `order_net_revenue`, 0))");
   assert.equal(sqlExpression(catalog.metrics.find(m => m.name === 'marketing_efficiency_ratio_summary'), catalog.metrics),
-    "SAFE_DIVIDE(SUM(IF(`sm_channel` IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), `order_net_revenue`, 0)), SUM(`ad_spend`))");
+    "SAFE_DIVIDE(SUM(IF(`sm_channel` IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com'), `order_net_revenue`, 0)), SUM(`ad_spend`))");
   const model = catalog.models.find(m => m.name === net.table);
   const card = metricCard({...net, valueFormat: 'currency'}, model, options.database, 99, new Map());
   assert.deepEqual(card.dataset_query.query.aggregation, [['sum-where', ['field', 4, null],
-    ['=', ['field', 3, null], 'online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop']]]);
+    ['=', ['field', 3, null], 'online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com']]]);
   // Observed on Metabase v0.64.1: the conditional sum's column carries its input's name.
   assert.deepEqual(Object.keys(card.visualization_settings.column_settings), [JSON.stringify(['name', 'sum_where_order_net_revenue'])]);
   const built = definitions(catalog, tables, foundationSql(), options);

@@ -118,8 +118,9 @@ Beside the dashboards, the installer adds:
 
 Summary order measures (net revenue, gross revenue, discounts, refunds, order
 counts, new and repeat orders) count SourceMedium's valid sales channels:
-`online_dtc`, `amazon`, `retail`, `wholesale` and `tiktok_shop`. Ad spend and
-sessions count every row. These are the same definitions the
+`online_dtc`, `amazon`, `retail`, `wholesale`, `tiktok_shop`, `walmart.com` and
+`target.com`. Ad spend and sessions count every row. These are the same
+definitions the
 [App Starter](https://github.com/source-medium/sm-app-template) and SourceMedium's
 AI tools use, and the Channel filter starts on every sales channel, as the App
 Starter does, so the default totals match. Tables show channels and ad
