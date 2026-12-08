@@ -7,7 +7,7 @@ FROM (
 -- drilldown a selected SKU sets: that item at every location.
 WHERE TRUE
   [[AND inventory_location_name = {{inventory_location}}]]
-  [[AND sku = TRIM({{inventory_sku}})]]
+  [[AND TRIM(sku) = TRIM({{inventory_sku}})]]
   [[AND (STRPOS(LOWER(IFNULL(sku, '')), LOWER(TRIM({{stock_search}}))) > 0
     OR STRPOS(LOWER(IFNULL(product_title, '')), LOWER(TRIM({{stock_search}}))) > 0
     OR STRPOS(LOWER(IFNULL(product_variant_title, '')), LOWER(TRIM({{stock_search}}))) > 0)]]
