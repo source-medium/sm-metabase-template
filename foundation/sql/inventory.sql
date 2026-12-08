@@ -4,10 +4,11 @@ FROM (
 -- @include eligible_inventory
 )
 -- The filters narrow every eligible position before the 100 lowest are kept. SKU is the
--- drilldown a selected SKU sets: that item at every location.
+-- drilldown a selected SKU sets: that item at every location. The warehouse stores SKUs
+-- trimmed and lowercased, so a SKU typed as the store shows it matches too.
 WHERE TRUE
   [[AND inventory_location_name = {{inventory_location}}]]
-  [[AND TRIM(sku) = TRIM({{inventory_sku}})]]
+  [[AND sku = LOWER(TRIM({{inventory_sku}}))]]
   [[AND (STRPOS(LOWER(IFNULL(sku, '')), LOWER(TRIM({{stock_search}}))) > 0
     OR STRPOS(LOWER(IFNULL(product_title, '')), LOWER(TRIM({{stock_search}}))) > 0
     OR STRPOS(LOWER(IFNULL(product_variant_title, '')), LOWER(TRIM({{stock_search}}))) > 0)]]

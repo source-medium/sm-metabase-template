@@ -788,7 +788,7 @@ class InstalledSql(unittest.TestCase):
           SELECT 'one' AS sm_store_id, 'shopify' AS source_system, 'physical' AS inventory_location_type,
             true AS is_inventory_default_total_eligible, true AS is_inventory_quantity_eligible,
             'Loc ' || CAST(i % 3 AS varchar) AS inventory_location_name,
-            'SKU-' || CAST(i // 3 AS varchar) || IF(i // 3 = 45, ' ', '') AS sku,
+            'sku-' || CAST(i // 3 AS varchar) AS sku,
             'Tee ' || CAST(i // 3 AS varchar) AS product_title, IF(i // 3 = 41, 'Blue / XL', 'Default') AS product_variant_title,
             i AS inventory_quantity_available, i + 2 AS inventory_quantity_on_hand, 2 AS inventory_quantity_committed,
             5 AS inventory_quantity_incoming, now() AS inventory_snapshot_at, CAST(i AS varchar) AS sm_inventory_position_key
@@ -800,13 +800,14 @@ class InstalledSql(unittest.TestCase):
         [first] = lowest[:1]
         self.assertEqual((first["inventory_quantity_on_hand"], first["inventory_quantity_committed"], first["inventory_quantity_incoming"]),
                          (2, 2, 5))
-        # The drilldown: one SKU at every location, even beyond the lowest 100, and stored with a
-        # trailing space as SKU-45 is.
-        self.assertEqual([r["inventory_location_name"] for r in rows(inventory_sku="'SKU-45'")], ["Loc 0", "Loc 1", "Loc 2"])
+        # The drilldown: one SKU at every location, even beyond the lowest 100. The warehouse stores
+        # SKUs trimmed and lowercased, so the SKU a row sets and one typed as the store shows it match.
+        for typed in ("'sku-45'", "' SKU-45 '"):
+            self.assertEqual([r["inventory_location_name"] for r in rows(inventory_sku=typed)], ["Loc 0", "Loc 1", "Loc 2"])
         self.assertEqual({r["inventory_location_name"] for r in rows(inventory_location="'Loc 2'")}, {"Loc 2"})
         self.assertEqual(len(rows(inventory_location="'Loc 2'")), 50)
-        self.assertEqual({r["sku"] for r in rows(stock_search="'tee 49'")}, {"SKU-49"})
-        self.assertEqual({r["sku"] for r in rows(stock_search="'blue'")}, {"SKU-41"})
+        self.assertEqual({r["sku"] for r in rows(stock_search="'tee 49'")}, {"sku-49"})
+        self.assertEqual({r["sku"] for r in rows(stock_search="'blue'")}, {"sku-41"})
         self.assertEqual(len(rows(stock_search="'sku-4'", inventory_location="'Loc 0'")), 11)
 
     def test_attribution_model_totals_survive_the_table_limit(self):
