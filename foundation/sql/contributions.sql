@@ -6,7 +6,7 @@ channel_groups AS (
     periods.position,
     -- @include channel_name
     AS channel,
-    SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop'), order_net_revenue, 0)) AS net_revenue
+    SUM(IF(sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com', 'ebay', 'etsy', 'shopify_marketplace_connect_unknown_marketplace'), order_net_revenue, 0)) AS net_revenue
   FROM period_ranges periods
   JOIN `DATASET.rpt_executive_summary_daily`
     ON `DATASET.rpt_executive_summary_daily`.date BETWEEN periods.range_start AND periods.range_end

@@ -258,7 +258,7 @@ for(const [name, fields] of Object.entries(commerceFields)){
 
 // The executive summary catalog as reporting_queries publishes it since 2026-10-24: order
 // measures count only the valid sales channels (contracts/dashboard-metrics-v1).
-export const validChannelFilter = "sm_channel in ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop')";
+export const validChannelFilter = "sm_channel in ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com', 'ebay', 'etsy', 'shopify_marketplace_connect_unknown_marketplace')";
 export const filteredRows = rows.map(r => ['order_net_revenue_summary', 'order_count_summary'].includes(r.metric_name) ?
   {...r, calculation: `${r.calculation} WHERE [filter applied]`, has_filter: true, filter_condition: validChannelFilter} : r);
 
