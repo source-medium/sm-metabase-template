@@ -11,10 +11,11 @@
  * Spend, sessions and clicks count every row. tests/sql.test.mjs checks this list
  * against contracts/dashboard-metrics-v1 and every summary SQL file against it.
  */
-export const VALID_SALES_CHANNELS = ['online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com'];
+export const VALID_SALES_CHANNELS = ['online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com', 'ebay', 'etsy', 'shopify_marketplace_connect_unknown_marketplace'];
 /** Their display names, as foundation/sql/include/channel_name.sql and the App Starter show them. */
 export const CHANNEL_NAMES = {online_dtc: 'Online DTC', amazon: 'Amazon', retail: 'Retail', wholesale: 'Wholesale', tiktok_shop: 'TikTok Shop',
-  'walmart.com': 'Walmart.com', 'target.com': 'Target.com'};
+  'walmart.com': 'Walmart.com', 'target.com': 'Target.com', ebay: 'eBay', etsy: 'Etsy',
+  shopify_marketplace_connect_unknown_marketplace: 'Shopify Marketplace Connect (unknown marketplace)'};
 
 // Summary metrics shared by the executive questions. Each alias is one output line in
 // the question's SQL, which the installer swaps for the catalog's shared SQL snippet.

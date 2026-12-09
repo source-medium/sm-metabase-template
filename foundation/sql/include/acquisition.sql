@@ -10,7 +10,7 @@ acquisition AS (
       AND acquisition_order_filter_dimension = 'no_filters'
       AND months_since_first_order = 0
       AND cohort_month BETWEEN DATE_SUB((SELECT month FROM as_of), INTERVAL 11 MONTH) AND (SELECT month FROM as_of)
-      AND sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com')
+      AND sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com', 'ebay', 'etsy', 'shopify_marketplace_connect_unknown_marketplace')
       [[AND {{store}}]]
     ORDER BY CASE sm_channel WHEN 'online_dtc' THEN 1 WHEN 'amazon' THEN 2 WHEN 'retail' THEN 3 WHEN 'wholesale' THEN 4 WHEN 'tiktok_shop' THEN 5 WHEN 'walmart.com' THEN 6 ELSE 7 END
     LIMIT 1
