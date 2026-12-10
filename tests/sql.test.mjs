@@ -224,6 +224,9 @@ test('cohorts read their own acquisition sales channel, never the shared Channel
     assert.ok(ids.includes('acquisition_channel') && !ids.includes('channel'), key);
     // Without a chosen channel, the first valid one the scoped stores have, in the catalog's order.
     assert.match(normalize(sql[key]), new RegExp(`sm_channel in \\(${VALID_SALES_CHANNELS.map(c => `'${c}'`).join(', ')}\\)`), key);
+    // Each channel has its own rank, so the default is the same on every load and matches the App Starter's.
+    const ranks = VALID_SALES_CHANNELS.map((c, i) => `when '${c}' then ${i + 1}`).join(' ');
+    assert.ok(normalize(sql[key]).includes(`order by case sm_channel ${ranks} end limit 1`), key);
     assert.match(sql[key], /COALESCE\(\[\[\{\{as_of_month\}\},\]\] DATE_SUB\(CURRENT_DATE\('REPORTING_TIME_ZONE'\), INTERVAL 1 MONTH\)\)/, key);
   }
   const card = (settings, key) => fixtureFoundation(settings).nodes.find(n => n.key === `question:${key}`).body(new Map());
