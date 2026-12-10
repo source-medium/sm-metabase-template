@@ -1,7 +1,8 @@
 -- @include as_of
 -- The acquisition sales channel cohorts are read for: the one chosen, else the first valid
 -- sales channel with first-month customers for the scoped stores in the twelve cohort months,
--- in the catalog's order (Online DTC first). Cohorts of different channels never mix.
+-- in the catalog's order (Online DTC first; one rank per channel, as the App Starter picks it).
+-- Cohorts of different channels never mix.
 acquisition AS (
   SELECT COALESCE([[{{acquisition_channel}},]] (
     SELECT sm_channel
@@ -12,7 +13,11 @@ acquisition AS (
       AND cohort_month BETWEEN DATE_SUB((SELECT month FROM as_of), INTERVAL 11 MONTH) AND (SELECT month FROM as_of)
       AND sm_channel IN ('online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com', 'ebay', 'etsy', 'shopify_marketplace_connect_unknown_marketplace')
       [[AND {{store}}]]
-    ORDER BY CASE sm_channel WHEN 'online_dtc' THEN 1 WHEN 'amazon' THEN 2 WHEN 'retail' THEN 3 WHEN 'wholesale' THEN 4 WHEN 'tiktok_shop' THEN 5 WHEN 'walmart.com' THEN 6 ELSE 7 END
+    ORDER BY CASE sm_channel
+      WHEN 'online_dtc' THEN 1 WHEN 'amazon' THEN 2 WHEN 'retail' THEN 3 WHEN 'wholesale' THEN 4
+      WHEN 'tiktok_shop' THEN 5 WHEN 'walmart.com' THEN 6 WHEN 'target.com' THEN 7 WHEN 'ebay' THEN 8
+      WHEN 'etsy' THEN 9 WHEN 'shopify_marketplace_connect_unknown_marketplace' THEN 10
+    END
     LIMIT 1
   )) AS channel
 ),
