@@ -3,7 +3,7 @@ import {readFile, writeFile, realpath, rename} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-import {client, identifier, metabaseUrl, readStoreRoster, readWarehouse} from '../src/http.mjs';
+import {client, identifier, metabaseUrl, readStoreRoster, readWarehouse, readLiveCapability} from '../src/http.mjs';
 import {compileCatalog} from '../src/catalog.mjs';
 import {definitions, experimentalDataset, foundationSql} from '../src/foundation.mjs';
 import {formattingFor} from '../src/formats.mjs';
@@ -79,7 +79,8 @@ export async function main(argv = process.argv.slice(2)) {
   const warehouse = await readWarehouse(api, parsed.database, parsed.metadataDataset);
   // Re-read the roster on apply so changes to the store scope, currency or time zone invalidate a stale plan.
   const {stores, timeZone, reportingCurrency, unchecked} = await readStoreRoster(api, warehouse.tables, parsed);
-  const options = {...parsed, singleStore: stores === 1, timeZone, reportingCurrency,
+  const live = await readLiveCapability(api, warehouse.tables, parsed);
+  const options = {...parsed, live, singleStore: stores === 1, timeZone, reportingCurrency,
     experimentalDataset: experimentalDataset(warehouse.dictionary)};
   const catalog = compileCatalog(warehouse.rows, warehouse.tables, options.dataset, warehouse.dictionary);
   const formatting = {...formattingFor(catalog), reportingCurrency};

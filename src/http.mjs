@@ -151,3 +151,28 @@ export async function readWarehouse(api, database, metadataDataset) {
     throw new Error('The data dictionary returned invalid column metadata. No content was changed.');
   }
 }
+
+// Live is outside the Core dictionary. Re-read status and supported Metabase cache
+// policy on both plan and apply. Never change a customer's global cache settings.
+export async function readLiveCapability(api, tables, {database, dataset, store}) {
+  if (!tables.some(t => t.schema === dataset && t.name === 'rpt_live_status' && t.active !== false))
+    return {ready: false, reason: 'Live is not published or synced in this warehouse.'};
+  try {
+    const properties = await api('GET', '/api/session/properties');
+    const models = properties.version?.tag?.startsWith('v0.') ? ['root'] : ['root', 'database', 'dashboard', 'question'];
+    for (const model of models) {
+      const policies = await api('GET', '/api/cache?model=' + model);
+      if (!Array.isArray(policies.data) || policies.total > policies.data.length ||
+          policies.data.some(p => p.strategy?.type !== 'nocache'))
+        return {ready: false, reason: 'Live requires verified uncached Metabase reads. Disable caching or review the Live cache policy before installing these cards.'};
+    }
+    const rows = await metadataRows(api, database,
+      `SELECT COUNTIF(state != 'disabled') > 0 AS enabled FROM \`${identifier(dataset)}.rpt_live_status\`
+       WHERE date = CURRENT_DATE(reporting_timezone)
+       AND checked_at BETWEEN TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 600 SECOND) AND CURRENT_TIMESTAMP()
+       ${store ? 'AND smcid = ' + JSON.stringify(store) : ''}`, 'Live availability');
+    return rows[0]?.enabled === true ? {ready: true} : {ready: false, reason: 'Live has no currently enabled, checked stores in this scope.'};
+  } catch {
+    return {ready: false, reason: 'Live status or Metabase cache policy could not be verified. Existing Core dashboards are unaffected.'};
+  }
+}
