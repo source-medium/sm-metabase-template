@@ -21,12 +21,15 @@ function reader(name, sources) {
 const common = {table: 'dim_stores', live: true, currencyBasis: 'source',
   description: 'Live · provisional. Each store keeps its own date, timezone and currency. A recent check confirms availability, not completeness. Refresh this dashboard every minute while viewing it. Historical values use settled Core.',
   requires: {dim_stores: ['sm_store_id', 'store_name'], rpt_live_status: fields('rpt_live_status')}};
-const daily = family => reader('reader_' + family, {status: scoped('rpt_live_status'), metrics: scoped(relations[family])});
+function today(family) {
+  const daily = reader('reader_' + family, {status: scoped('rpt_live_status'), metrics: scoped(relations[family])});
+  return family === 'ads' ? reader('reader_today_ads', {daily: '(' + daily + ')'}) : daily;
+}
 export const liveQuestions = Object.entries(relations).map(([family, relation]) => ({
   ...common, key: 'live_' + family, name: {orders: 'Live sales', sessions: 'Live sessions', ads: 'Live account-date spend'}[family],
   requires: {...common.requires, [relation]: fields(relation)},
   columns: Object.fromEntries(liveContract.metrics.filter(m => m.family === family).map(m => [m.column, {column_title: m.label, decimals: m.money ? 2 : 0}])),
-  sql: `WITH roster AS (${roster}), daily AS (${daily(family)}), summary AS (${reader('reader_summary_' + family, {daily: 'daily'})})
+  sql: `WITH roster AS (${roster}), daily AS (${today(family)}), summary AS (${reader('reader_summary_' + family, {daily: 'daily'})})
     SELECT roster.store_name, summary.* FROM summary JOIN roster ON summary.smcid = roster.sm_store_id
     WHERE date = CURRENT_DATE(reporting_timezone) ORDER BY roster.store_name, smcid`,
 }));
@@ -48,7 +51,7 @@ liveQuestions.push({...common, key: 'live_mer', name: 'Provisional MER',
   description: common.description + ' Gross after discounts divided by spend; withheld for missing money, zero spend or incompatible date boundaries. The older spend capture is shown.',
   requires: {...common.requires, [relations.orders]: fields(relations.orders), [relations.ads]: fields(relations.ads)},
   columns: {provisional_mer: {column_title: 'Provisional MER', decimals: 2}},
-  sql: `WITH roster AS (${roster}), sales AS (${daily('orders')}), ads AS (${daily('ads')}),
+  sql: `WITH roster AS (${roster}), sales AS (${today('orders')}), ads AS (${today('ads')}),
     ratios AS (${reader('reader_mer', {sales: 'sales', ads: 'ads'})})
     SELECT roster.store_name, ratios.* FROM ratios JOIN roster ON ratios.smcid = roster.sm_store_id
     JOIN sales USING(smcid,date) WHERE ratios.date = CURRENT_DATE(sales.reporting_timezone) ORDER BY ratios.smcid`,
@@ -56,13 +59,13 @@ liveQuestions.push({...common, key: 'live_mer', name: 'Provisional MER',
 liveQuestions.push({...common, key: 'live_status', name: 'Live availability and freshness',
   description: common.description + ' Stores without Live are explicitly listed. Status older than ten minutes is unknown. Missing historical confirmation means no comparison.',
   sql: `WITH roster AS (${roster}) SELECT roster.store_name, roster.sm_store_id,
-      status.date, status.reporting_timezone, status.metric_family, status.source_system,
+      status.date, status.reporting_timezone, status.source_timezone, status.metric_family, status.source_system,
       CASE WHEN status.smcid IS NULL THEN 'not_enabled'
         WHEN status.checked_at NOT BETWEEN TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 600 SECOND) AND CURRENT_TIMESTAMP() THEN 'unknown'
         ELSE status.state END AS state,
       status.reason, status.checked_at, status.available_from, status.published_capture_started_at,
       status.core_confirmed_through, CURRENT_TIMESTAMP() AS queried_at
     FROM roster LEFT JOIN \`DATASET.rpt_live_status\` status ON status.smcid = roster.sm_store_id
-      AND status.date = CURRENT_DATE(status.reporting_timezone)
+      AND status.date = CURRENT_DATE(IF(status.metric_family = 'ads', COALESCE(status.source_timezone, status.reporting_timezone), status.reporting_timezone))
     ORDER BY roster.store_name, status.metric_family, status.source_system`,
 });

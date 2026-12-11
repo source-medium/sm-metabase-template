@@ -25,6 +25,8 @@ test('Live cards bind canonical readers independently, retain per-store context 
   assert.ok(!sql.live_sessions.includes('rpt_live_orders_hourly'));
   assert.ok(!sql.live_ads.includes('rpt_live_orders_hourly'));
   assert.match(sql.live_orders, /from daily group by 1, 2, 3/i);
+  for (const key of ['live_ads', 'live_mer']) assert.match(sql[key], /current_report/);
+  assert.match(sql.live_status, /COALESCE\(status.source_timezone, status.reporting_timezone\)/);
   assert.match(sql.live_status, /not_enabled/);
   assert.match(sql.live_pacing_history, /core_confirmed_through/);
   assert.match(sql.live_pacing_history, /FORMAT_TIMESTAMP\('%H:%M %z'/);
