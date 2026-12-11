@@ -13,7 +13,7 @@ const previous = commerce(56857.26, 758, 14142.17, 19152);
 const lastYear = commerce(53733.23, 720, 13547.78, 18446);
 const geography = {net_revenue: 62480.50, orders: 812, mapped_coverage: 0.97};
 const dates = Array.from({length: 28}, (_, i) => `2026-10-${String(1 + i).padStart(2, '0')}`);
-const channels = ['Online DTC', 'Amazon', 'Retail', 'Wholesale'];
+const channels = ['online_dtc', 'amazon', 'retail', 'wholesale'];
 const platforms = ['Meta', 'Google', 'TikTok'];
 const products = ['Cotton weekend tote', 'Canvas shoulder bag', 'Linen travel pouch', 'Wool scarf', 'Weekend duffel'];
 const scaled = (obj, factor) => Object.fromEntries(Object.entries(obj).map(([key, value]) =>
