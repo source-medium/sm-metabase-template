@@ -275,6 +275,8 @@ export function makePlan(definition, state, options) {
   const nodes = [collectionDefinition(options), ...definition.nodes];
   const ids = new Map([...state.owned].map(([key, value]) => [key, value.id]));
   const actions = [];
+  const isLive = key => key === 'dashboard:live' || key.startsWith('question:live_');
+  const liveCards = new Set([...state.owned].filter(([key]) => key.startsWith('question:live_')).map(([, card]) => card.id));
   for (const node of nodes) {
     const target = node.body(ids);
     const source = definitionSource(node, target);
@@ -299,6 +301,16 @@ export function makePlan(definition, state, options) {
       result = digest(withoutFieldTypes(current)) === digest(withoutFieldTypes(desired)) ? {action: 'resume'} :
         {action: 'conflict', reason: 'Incomplete content has changed; preserved.'};
     }
+    const saved = marker(existing?.description);
+    // Trash presents its own collection id. Only undo our own archive, in the original home.
+    if (isLive(node.key) && existing?.archived && Number.isSafeInteger(state.collectionId) && saved?.liveHome === state.collectionId &&
+        saved.scope === state.scope && saved.key === node.key && !saved.pending &&
+        digest(contentOf({...existing, collection_id: saved.liveHome})) === saved.content) {
+      result = {action: 'restore'};
+    }
+    if (node.key === 'dashboard:foundation' && !options.live?.ready && !options.live?.disabled &&
+        existing?.dashcards?.some(card => liveCards.has(card.card_id)))
+      result = {action: 'blocked', reason: 'Existing Live tab preserved until availability is verified.'};
     if (state.unmarked.has(node.key)) result = {action: 'conflict', reason: state.unmarked.get(node.key)};
     if (state.duplicate.has(node.key)) result = {action: 'conflict', reason: 'Duplicate managed identities; preserved.'};
     const blocked = ['collection:foundation', ...node.dependencies].some(key => key !== node.key && actions.some(a => a.key === key && ['conflict', 'blocked'].includes(a.action)));
@@ -312,7 +324,19 @@ export function makePlan(definition, state, options) {
     actions.push({key: node.key, kind: node.kind, source, id: existing?.id ?? null, changes,
       before: existing ? digest(contentOf(existing)) : null, ...result});
   }
-  const retained = [...state.owned.keys()].filter(key => !nodes.some(n => n.key === key));
+  if (options.live?.disabled === true) {
+    // Archive the dashboard before its cards. Never adopt a manual archive or an edited object.
+    for (const [key, object] of [...state.owned].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const saved = marker(object.description);
+      if (!isLive(key) || object.archived || !saved || saved.key !== key || saved.scope !== state.scope ||
+          saved.pending || object.collection_id !== state.collectionId || state.unmarked.has(key) || state.duplicate.has(key)) continue;
+      const before = digest(contentOf(object));
+      if (before !== saved.content) continue;
+      actions.push({key, kind: object._kind, id: object.id, before, action: 'archive', source: saved.source,
+        changes: [{field: 'archived', before: false, after: true}]});
+    }
+  }
+  const retained = [...state.owned.keys()].filter(key => !actions.some(a => a.key === key));
   const review = {format: 1, target: {url: options.url, database: options.database, dataset: options.dataset,
     metadataDataset: options.metadataDataset, collection: options.collection, store: options.store || null, asOf: options.asOf},
     actions, unsupported: [...definition.unavailable.map(item => ({...item, kind: 'content'})),

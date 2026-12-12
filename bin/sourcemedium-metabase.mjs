@@ -93,7 +93,7 @@ export async function main(argv = process.argv.slice(2)) {
     // Recovered IDs are saved before the plan, so apply reads the map this plan was made with.
     if (state.recovered?.length) await saveOwnership(options.ownershipFile, state.ownership);
     await writeFile(options.planFile, JSON.stringify(plan, null, 2) + '\n', {mode: 0o600});
-    const counts = Object.fromEntries(['create', 'update', 'resume', 'unchanged', 'conflict', 'blocked'].map(action => [action, plan.actions.filter(a => a.action === action).length]));
+    const counts = Object.fromEntries(['create', 'update', 'resume', 'archive', 'restore', 'unchanged', 'conflict', 'blocked'].map(action => [action, plan.actions.filter(a => a.action === action).length]));
     console.log(JSON.stringify({actions: counts, models: {available: catalog.models.length, unavailable: catalog.unavailable.length},
       unsupported: plan.unsupported.length, retained: plan.retained.length,
       formatting: {reportingCurrency, unformattedColumns: formatting.unformatted.reduce((n, m) => n + m.columns.length, 0),

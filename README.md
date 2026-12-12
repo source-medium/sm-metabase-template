@@ -303,7 +303,11 @@ Daily backlog history starts on the first observed UTC day. Fulfillment history 
 
 The installer adds Today (Live) when the selected warehouse has current Live
 status and every applicable Metabase query-cache policy is disabled. Existing
-Core dashboards remain available without Live. Live displays sales, sessions,
+Core dashboards remain available without Live. After a confirmed disable, review
+and apply the plan to move unchanged managed Live questions and the dashboard
+to Trash. Re-enable and sync to restore them with the same IDs while they remain
+in Trash. Edited objects and manual archives are preserved. Missing status or
+unverified cache settings never trigger an archive. Live displays sales, sessions,
 account-date spend, MER, and separate sales/order pacing against settled Core.
 Amounts stay per store and currency; source status explains missing data.
 

@@ -5,7 +5,9 @@ import {definitions, foundationSql} from '../src/foundation.mjs';
 import {installedQuery} from '../src/content.mjs';
 import {readLiveCapability} from '../src/http.mjs';
 import {reportingMoney} from '../src/formats.mjs';
-import {options} from './fixtures.mjs';
+import {options, fakeMetabase} from './fixtures.mjs';
+import {snapshot, makePlan} from '../src/snapshot.mjs';
+import {applyPlan} from '../src/apply.mjs';
 const tables = [{name: 'dim_stores', schema: options.dataset, fields: ['sm_store_id', 'store_name'].map((name, id) => ({name, id}))},
   ...Object.entries(liveContract.schemas).map(([name, fields]) => ({name, schema: options.dataset, fields: fields.map((field, id) => ({...field, id}))})),
   {name: 'obt_orders', schema: options.dataset, fields: liveQuestions.find(q => q.key === 'live_pacing_history').requires.obt_orders.map((name,id) => ({name,id}))}];
@@ -99,4 +101,48 @@ test('every Live measure uses producer precision and retains per-row currency de
       assert.equal(settings.currency, undefined, question.key + ' must retain the row currency');
     }
   }
+});
+
+test('archive only on explicit disable and restore the same managed IDs', async () => {
+  const {api, cards, dashboards} = fakeMetabase();
+  const sync = async live => {
+    const opts = {...options, live};
+    const definition = definitions(catalog, tables, foundationSql(), opts);
+    const plan = makePlan(definition, await snapshot(api, opts, definition.nodes), opts);
+    return applyPlan(api, definition, opts, plan);
+  };
+  const enabled = {ready: true}, off = {ready: false, disabled: true};
+  const {ids} = await sync(enabled);
+  const card = cards.get(ids['question:live_orders']);
+  const dashboard = dashboards.get(ids['dashboard:live']);
+  await sync({ready: false});
+  assert.ok(!dashboards.get(dashboard.id).archived);
+  assert.ok(!cards.get(card.id).archived);
+  await sync(off);
+  await sync(off);
+  assert.ok(dashboards.get(dashboard.id).archived);
+  assert.ok(cards.get(card.id).archived);
+  const restored = await sync(enabled);
+  assert.deepEqual(restored.ids, ids);
+  assert.ok(!dashboards.get(dashboard.id).archived);
+  assert.ok(!cards.get(card.id).archived);
+  cards.get(card.id).name = 'My edits';
+  await sync(off);
+  assert.ok(!cards.get(card.id).archived);
+  await sync(enabled);
+  assert.equal(cards.get(card.id).name, 'My edits');
+});
+
+test('unrelated cache overrides do not withhold Live and only positive evidence disables it', async () => {
+  const api = async (_, path) => {
+    if (path === '/api/session/properties') return {version: {tag: 'v1.65.3'}};
+    if (path === '/api/cache?model=root') return {data: []};
+    if (path.startsWith('/api/cache')) return {data: [{model_id: 999, strategy: {type: 'ttl'}}]};
+    if (path === '/api/dataset') return {status: 'completed', data: {cols: [{name:'enabled'},{name:'disabled'}], rows: [[false,true]]}};
+    return [];
+  };
+  assert.equal((await readLiveCapability(api, tables, options)).disabled, true);
+  assert.equal((await readLiveCapability(api, tables, {...options, database: 999})).disabled, undefined);
+  const ownership = {objects: {'question:live_orders': {id: 999}}};
+  assert.equal((await readLiveCapability(api, tables, {...options, ownership})).disabled, undefined);
 });
