@@ -88,7 +88,7 @@ function registry({store, asOf}) {
     // Cohorts read one acquisition sales channel, never the shared Channel: clear, the first
     // valid channel the scoped stores have cohorts for (foundation/sql/include/acquisition.sql).
     {id: 'acquisition_channel', name: 'Acquisition sales channel', variable: 'text',
-      ...list(VALID_SALES_CHANNELS.filter(c => !["retail","wholesale","tiktok_shop"].includes(c)).map(c => [c, CHANNEL_NAMES[c]]))},
+      ...list(VALID_SALES_CHANNELS.filter(c => !["retail","wholesale","draft_orders","tiktok_shop"].includes(c)).map(c => [c, CHANNEL_NAMES[c]]))},
     {id: 'cohort_age', name: 'Compare at age', variable: 'text', ...choice([['1', 'Month 1'], ['3', 'Month 3'], ['6', 'Month 6'], ['9', 'Month 9']], '1')},
     {id: 'cohorts', name: 'Chart cohorts', variable: 'text', ...choice([['latest', 'Latest 6'], ['earliest', 'Earliest 6']], 'latest')},
     {id: 'rate', name: 'Rate measure', variable: 'text', ...choice([['retention', 'Monthly retention'],

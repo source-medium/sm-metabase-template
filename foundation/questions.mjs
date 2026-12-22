@@ -12,9 +12,9 @@ import {liveQuestions} from './live.mjs';
  * Spend, sessions and clicks count every row. tests/sql.test.mjs checks this list
  * against contracts/dashboard-metrics-v1 and every summary SQL file against it.
  */
-export const VALID_SALES_CHANNELS = ['online_dtc', 'amazon', 'retail', 'wholesale', 'tiktok_shop', 'walmart.com', 'target.com', 'ebay', 'etsy', 'shopify_marketplace_connect_unknown_marketplace'];
+export const VALID_SALES_CHANNELS = ['online_dtc', 'amazon', 'retail', 'wholesale', 'draft_orders', 'tiktok_shop', 'walmart.com', 'target.com', 'ebay', 'etsy', 'shopify_marketplace_connect_unknown_marketplace'];
 /** Their display names, as foundation/sql/include/channel_name.sql and the App Starter show them. */
-export const CHANNEL_NAMES = {online_dtc: 'Online DTC', amazon: 'Amazon', retail: 'Retail', wholesale: 'Wholesale', tiktok_shop: 'TikTok Shop',
+export const CHANNEL_NAMES = {online_dtc: 'Online DTC', amazon: 'Amazon', retail: 'Retail', wholesale: 'Wholesale', draft_orders: 'Draft orders', tiktok_shop: 'TikTok Shop',
   'walmart.com': 'Walmart.com', 'target.com': 'Target.com', ebay: 'eBay', etsy: 'Etsy',
   shopify_marketplace_connect_unknown_marketplace: 'Shopify Marketplace Connect (unknown marketplace)'};
 

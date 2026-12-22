@@ -250,7 +250,7 @@ test('creative comparison number includes the selected start date in its result'
 
 test('cohorts read their own acquisition sales channel, never the shared Channel, and roll without a month', async () => {
   const {fixtureFoundation} = await import('./fixtures.mjs');
-  const supported = VALID_SALES_CHANNELS.filter(c => !['retail','wholesale','tiktok_shop'].includes(c));
+  const supported = VALID_SALES_CHANNELS.filter(c => !['retail','wholesale','draft_orders','tiktok_shop'].includes(c));
   const retention = ['retention_channels', 'retention_month_one', 'retention', 'retention_matrix', 'retention_segments'];
   for (const key of retention) {
     const ids = filtersIn(sql[key], options).map(f => f.id);
