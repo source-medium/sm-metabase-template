@@ -36,6 +36,12 @@ It expands each question's filters the way Metabase does and never prints rows.
 Every filter takes its default; `--set` gives one another value, and optional
 filters stay unset unless set.
 
+`node scripts/numbers.mjs` prints the numbers the summary and ad delivery questions show, with
+the catalog metric each one claims. SourceMedium's release check compares them with the
+warehouse's published definitions; the script itself judges nothing. A new question that names
+catalog `metrics` goes in its `READS`, or in `NOT_READ` with the reason, and a test holds it to
+that. The output holds real figures: never commit it or paste it in an issue or pull request.
+
 ## Live Metabase check
 
 Before a release, install into a disposable Metabase of each supported version
