@@ -391,6 +391,24 @@ class InstalledSql(unittest.TestCase):
             self.assertEqual(total[0]["ad_spend"] if total else None, 30 if name == "campaign_id" else None, name)
 
 
+    def test_a_click_is_priced_on_the_spend_that_came_with_delivery(self):
+        """Shop campaigns report spend and conversions with neither impressions nor clicks. As the catalog does,
+        CPC, CPM and conversion rate leave those out, and spend, ROAS and cost per conversion count them."""
+        self.db.execute("""
+          CREATE TABLE tenant_sm_transformed_v2.rpt_ad_performance_daily AS
+          SELECT 'one' AS sm_store_id, DATE '2020-10-12' AS date, 'meta_ads' AS source_system, 'a' AS ad_account_id,
+            'c' AS ad_campaign_id, 'c' AS ad_campaign_name, spend AS ad_spend, impressions AS ad_impressions, clicks AS ad_clicks,
+            conversions AS ad_platform_reported_conversions, spend * 2 AS ad_platform_reported_revenue
+          FROM (VALUES (20, 1000, 10, 4), (4, NULL, NULL, 2)) t(spend, impressions, clicks, conversions)
+        """)
+        total = query(self.db, "platform_periods")[0]
+        self.assertEqual({name: total[name] for name in ("ad_spend", "cost_per_click", "cost_per_thousand_impressions",
+                                                         "platform_conversion_rate", "platform_roas", "cost_per_platform_conversion")},
+                         {"ad_spend": 24, "cost_per_click": 2, "cost_per_thousand_impressions": 20,
+                          "platform_conversion_rate": .4, "platform_roas": 2, "cost_per_platform_conversion": 4})
+        [campaign] = query(self.db, "paid_campaign")
+        self.assertEqual((campaign["ad_spend"], campaign["cost_per_click"]), (24, 2))
+
     def test_paid_trend_counts_whole_days(self):
         self.db.execute("""
           CREATE TABLE tenant_sm_transformed_v2.rpt_ad_performance_daily AS

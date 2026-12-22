@@ -31,8 +31,6 @@ const paidMetrics = {
   platform_roas: 'platform_return_on_ad_spend', cost_per_platform_conversion: 'platform_cost_per_conversion',
   click_through_rate: 'click_through_rate',
 };
-// Both views read the same campaign aggregates before classification or ranking.
-const campaignMetrics = {...paidMetrics, cost_per_click: ['total_ad_spend', 'total_ad_clicks']};
 const pick = (metrics, ...aliases) => Object.fromEntries(aliases.map(alias => [alias, metrics[alias]]));
 
 export const SUMMARY = 'rpt_executive_summary_daily';
@@ -380,7 +378,7 @@ export const questions = [
     metrics: summaryMetrics},
   {key: 'platform_periods', dateAlias: 'selected_calendar.date', name: 'Ad delivery by period · ad platform only', table: ADS, date: 'date',
     settings: {'table.column_widths': [116, 132, 102]}, columns: {period: {column_title: 'Period', text_wrapping: true}},
-    description: 'Platform-reported delivery and results by Day, Week or Month, for the selected Ad platform or all of them combined. CPM is spend per thousand impressions; conversion rate is conversions per click.',
+    description: 'Platform-reported delivery and results by Day, Week or Month, for the selected Ad platform or all of them combined. CPM is spend per thousand impressions; conversion rate is conversions per click. Those two and CPC leave out spend and conversions reported without impressions or clicks.',
     metrics: pick(paidMetrics, 'impressions', 'clicks', 'click_through_rate', 'ad_spend', 'platform_conversions', 'platform_revenue',
       'platform_roas', 'cost_per_platform_conversion')},
   {key: 'paid_channel', name: 'Ad platform economics', table: ADS, date: 'date',
@@ -402,12 +400,12 @@ export const questions = [
     settings: {'graph.dimensions': ['review'], 'graph.metrics': ['movement_spend'], 'graph.x_axis.title_text': 'Change vs first comparison',
       'graph.y_axis.title_text': 'Current spend', 'graph.show_values': true},
     description: 'All current campaigns with an ID before the ranking limit. Return is platform ROAS. No comparison includes unmatched campaigns, nonpositive spend or missing ROAS in either period. Campaigns are matched by platform, account and campaign ID.',
-    metrics: campaignMetrics},
+    metrics: paidMetrics},
   {key: 'paid_campaign', dateAlias:'selected_calendar.date', name: 'Higher spend, lower ROAS first', table: ADS, date: 'date',
     settings: {...showing(CAMPAIGN_COLUMNS, CAMPAIGN_COLUMNS.slice(0, -1)), ...changeColors('roas_difference'), 'table.column_widths': [154, 102, 96]},
     columns: {campaign_name: {column_title: 'Campaign', text_wrapping: true}, ...headings({ad_spend_difference: 'Δ spend', roas_difference: 'Δ ROAS', review: 'Review'})},
-    description: 'Up to 200 campaigns. Higher spend and lower platform ROAS against Compare with appear first. ROAS change is in multiples. Campaign identity includes platform, account and campaign ID; spend without a campaign ID is left out here and counted in Ad platform economics. Platform-reported attribution and conversions. Select a campaign name to filter by it.',
-    metrics: campaignMetrics},
+    description: 'Up to 200 campaigns. Higher spend and lower platform ROAS against Compare with appear first. ROAS change is in multiples. Campaign identity includes platform, account and campaign ID; spend without a campaign ID is left out here and counted in Ad platform economics. Platform-reported attribution and conversions. CPC leaves out spend reported without impressions or clicks. Select a campaign name to filter by it.',
+    metrics: paidMetrics},
   {key:'creative_coverage', name:'Spend linked to a creative ID · all formats', table: ADS, date:'date',
     requires:{[ADS]:['ad_creative_id']}, metrics:pick(paidMetrics,'ad_spend'), columns:headings({linked_share:'Linked share',unlinked_spend:'Without creative ID',ad_spend:'All spend'}),
     description:'All formats before creative filters or minimums. Spend with a creative ID divided by all delivery spend, by platform.'},
@@ -976,7 +974,7 @@ export const outputFormats = {
   value_change: 'percent', refund_rate: 'percent', mapped_coverage: 'percent', cart_units: 'count',
   period_net_revenue: 'currency', period_summary_orders: 'count', period_ad_spend: 'currency', period_mer: 'ratio',
   ad_spend_difference: 'currency', cost_per_thousand_impressions: 'currency', platform_conversion_rate: 'percent',
-  platform_revenue_per_conversion: 'currency', spend: 'currency', shown: 'count', clicked: 'count', converted: 'count', earned: 'currency',
+  platform_revenue_per_conversion: 'currency', delivered_spend: 'currency', delivered_conversions: 'count', spend: 'currency', shown: 'count', clicked: 'count', converted: 'count', earned: 'currency',
   creatives: 'count', new_creatives: 'count', platform_roas_change: 'percent', ads: 'count',
   platform_rank: 'number', cohort_rank: 'number', cost_per_click: 'currency', customer_order_number: 'number',
   shipping: 'currency', taxes: 'currency', total_revenue: 'currency', source_priority: 'number',
