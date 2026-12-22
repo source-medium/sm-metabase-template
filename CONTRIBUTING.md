@@ -41,6 +41,8 @@ the catalog metric each one claims. SourceMedium's release check compares them w
 warehouse's published definitions; the script itself judges nothing. A new question that names
 catalog `metrics` goes in its `READS`, or in `NOT_READ` with the reason, and a test holds it to
 that. The output holds real figures: never commit it or paste it in an issue or pull request.
+`scripts/numbers.json` records which metric each number is; the check fails when they differ, and
+writes the file when the change is meant.
 
 ## Live Metabase check
 
