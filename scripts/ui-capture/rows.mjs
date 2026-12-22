@@ -652,7 +652,7 @@ const liveFigures = {
   order_gross_revenue_summary: ['Gross checkout sales', 'currency', 20110.40, 18620.00],
   order_discounts_summary: ['Discounts', 'currency', -1689.85, -1639.90],
   website_sessions_summary: ['Sessions', 'count', 6240, 5910],
-  online_dtc_orders_per_website_session_summary: ['Online orders per session', 'ratio', 142 / 6240, 131 / 5910],
+  online_dtc_orders_per_website_session_summary: ['Online conversion rate', 'ratio', 142 / 6240, 131 / 5910],
   total_ad_spend_summary: ['Ad spend', 'currency', 2450.30, 2610.75],
   marketing_efficiency_ratio_gross_after_discounts_summary: ['Provisional MER', 'ratio', 18420.55 / 2450.30, 16980.10 / 2610.75],
   total_ad_impressions: ['Impressions', 'count', 184300, 196850],
