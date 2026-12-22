@@ -39,7 +39,7 @@ export const LIVE_LABELS = {
   new_customer_order_count_summary: 'New customer orders', repeat_customer_order_count_summary: 'Repeat customer orders',
   average_order_value_gross: 'Average order value', order_gross_revenue_summary: 'Gross checkout sales',
   order_discounts_summary: 'Discounts', website_sessions_summary: 'Sessions',
-  online_dtc_orders_per_website_session_summary: 'Online conversion rate', total_ad_spend_summary: 'Ad spend',
+  online_dtc_orders_per_website_session_summary: 'Online orders per session', total_ad_spend_summary: 'Ad spend',
   marketing_efficiency_ratio_gross_after_discounts_summary: 'Provisional MER', total_ad_impressions: 'Impressions',
   total_ad_clicks: 'Clicks', click_through_rate: 'Click-through rate', cost_per_click: 'Cost per click',
   cost_per_thousand_impressions: 'Cost per thousand impressions',
