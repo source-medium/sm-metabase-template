@@ -12,7 +12,9 @@ SELECT
   SUM(ad_impressions) AS impressions,
   SUM(ad_clicks) AS clicks,
   SAFE_DIVIDE(SUM(ad_clicks), SUM(ad_impressions)) AS click_through_rate,
-  SAFE_DIVIDE(SUM(ad_spend), SUM(ad_clicks)) AS cost_per_click,
+  SAFE_DIVIDE(SUM(IF(
+    -- @include reported_delivery
+    , ad_spend, NULL)), SUM(ad_clicks)) AS cost_per_click,
   SUM(ad_platform_reported_conversions) AS platform_conversions,
   SUM(ad_platform_reported_revenue) AS platform_revenue,
   SAFE_DIVIDE(SUM(ad_platform_reported_revenue), SUM(ad_spend)) AS platform_roas,

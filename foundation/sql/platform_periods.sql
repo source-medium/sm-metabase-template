@@ -11,6 +11,12 @@ measures AS (
     SAFE_DIVIDE(SUM(ad_clicks), SUM(ad_impressions)) AS click_through_rate,
     SUM(ad_spend) AS ad_spend,
     SUM(ad_platform_reported_conversions) AS platform_conversions,
+    SUM(IF(
+      -- @include reported_delivery
+      , ad_spend, NULL)) AS delivered_spend,
+    SUM(IF(
+      -- @include reported_delivery
+      , ad_platform_reported_conversions, NULL)) AS delivered_conversions,
     SUM(ad_platform_reported_revenue) AS platform_revenue,
     SAFE_DIVIDE(SUM(ad_platform_reported_revenue), SUM(ad_spend)) AS platform_roas,
     SAFE_DIVIDE(SUM(ad_spend), SUM(ad_platform_reported_conversions)) AS cost_per_platform_conversion
@@ -24,10 +30,10 @@ SELECT
   measures.impressions,
   measures.clicks,
   measures.click_through_rate,
-  1000 * SAFE_DIVIDE(measures.ad_spend, measures.impressions) AS cost_per_thousand_impressions,
-  SAFE_DIVIDE(measures.ad_spend, measures.clicks) AS cost_per_click,
+  SAFE_DIVIDE(1000 * measures.delivered_spend, measures.impressions) AS cost_per_thousand_impressions,
+  SAFE_DIVIDE(measures.delivered_spend, measures.clicks) AS cost_per_click,
   measures.ad_spend,
-  SAFE_DIVIDE(measures.platform_conversions, measures.clicks) AS platform_conversion_rate,
+  SAFE_DIVIDE(measures.delivered_conversions, measures.clicks) AS platform_conversion_rate,
   measures.platform_conversions,
   measures.platform_revenue,
   measures.platform_roas,

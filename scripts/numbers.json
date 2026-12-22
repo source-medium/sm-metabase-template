@@ -23,8 +23,11 @@
     "platform_periods.ad_spend": "total_ad_spend, all channels only",
     "platform_periods.click_through_rate": "click_through_rate, all channels only",
     "platform_periods.clicks": "total_ad_clicks, all channels only",
+    "platform_periods.cost_per_click": "cost_per_click, all channels only",
     "platform_periods.cost_per_platform_conversion": "platform_cost_per_conversion, all channels only",
+    "platform_periods.cost_per_thousand_impressions": "cost_per_thousand_impressions, all channels only",
     "platform_periods.impressions": "total_ad_impressions, all channels only",
+    "platform_periods.platform_conversion_rate": "conversion_rate, all channels only",
     "platform_periods.platform_conversions": "platform_reported_conversions, all channels only",
     "platform_periods.platform_revenue": "platform_reported_revenue, all channels only",
     "platform_periods.platform_revenue_per_conversion": "platform_revenue_per_conversion, all channels only",
@@ -42,7 +45,6 @@
   "unproven": {
     "business.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
     "kpis.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
-    "platform_periods.cost_per_click": "total_ad_spend / total_ad_clicks, all channels only",
     "stores.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
     "trend.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary"
   }

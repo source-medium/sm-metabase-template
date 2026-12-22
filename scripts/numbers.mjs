@@ -50,7 +50,8 @@ export const READS = {
   comparison: {rows: 3, owes: total, scope: row => ({from: row.start_date, to: row.end_date, row}), column: output => 'period_' + output},
   stores: {owes: total, scope: whole},
   platform_periods: {owes: window => [window, ...daysOf(window)], scope: totalAndDays, ads: true,
-    also: {cost_per_click: ['total_ad_spend', 'total_ad_clicks'], platform_revenue_per_conversion: 'platform_revenue_per_conversion'}},
+    also: {cost_per_click: 'cost_per_click', cost_per_thousand_impressions: 'cost_per_thousand_impressions', platform_conversion_rate: 'conversion_rate',
+      platform_revenue_per_conversion: 'platform_revenue_per_conversion'}},
 };
 const PARTS = 'rows split by channel, platform, campaign or creative are not compared yet';
 /** Mapped questions this does not report, and why. A test holds every mapped question to one list. */
