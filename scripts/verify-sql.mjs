@@ -14,9 +14,8 @@
 // Without --run this is a dry run: BigQuery validates names and types and reports the
 // bytes each query would process, and nothing is billed. --run executes each query with
 // a per-query byte cap and prints its row count. It never prints result rows.
-import {execFileSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
-import {expandQuestion, installedCards, settingsFrom} from './installed-sql.mjs';
+import {bqQuery, expandQuestion, installedCards, settingsFrom} from './installed-sql.mjs';
 
 const {values} = parseArgs({options: {
   project: {type: 'string'}, dataset: {type: 'string'}, 'metadata-dataset': {type: 'string', default: 'sm_metadata'}, store: {type: 'string'},
@@ -45,16 +44,13 @@ let failed = 0;
 const cards = installedCards();
 for (const [question, text] of cards.filter(([q]) => !values.only || values.only.split(',').includes(q.key))) {
   const query = expandQuestion(question, text, {install, settings, asOf, ...values});
-  const args = ['query', `--project_id=${values.project}`, '--use_legacy_sql=false', '--format=json', '--quiet',
-    values.run ? `--maximum_bytes_billed=${values['max-bytes']}` : '--dry_run'];
   try {
-    const out = execFileSync('bq', args, {input: query, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+    const out = await bqQuery(values.project, [values.run ? `--maximum_bytes_billed=${values['max-bytes']}` : '--dry_run'], query);
     if (values.run) console.log(`ok   ${question.key}: ${JSON.parse(out || '[]').length} rows`);
     else console.log(`ok   ${question.key}: ${/"totalBytesProcessed":\s*"?(\d+)/.exec(out)?.[1] ?? '?'} bytes would be processed`);
   } catch (error) {
     failed++;
-    // bq prints a query's error on stdout; stderr can hold only library warnings.
-    console.log(`FAIL ${question.key}: ${(error.stdout?.toString().trim() || error.stderr || error.message).toString().trim().split('\n').slice(-3).join(' ')}`);
+    console.log(`FAIL ${question.key}: ${error.message}`);
   }
 }
 process.exitCode = failed ? 1 : 0;

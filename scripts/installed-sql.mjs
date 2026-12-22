@@ -1,6 +1,8 @@
 // The SQL Metabase sends for an installed foundation question, with its filters expanded the
-// way Metabase expands them. verify-sql.mjs compiles or runs it; ui-capture's --bq mode runs it
-// to fill a local preview. Both read BigQuery as your own `bq` login.
+// way Metabase expands them. verify-sql.mjs compiles or runs it, numbers.mjs reports what it
+// shows, and ui-capture's --bq mode runs it to fill a local preview. All read BigQuery as your
+// own `bq` login.
+import {execFile} from 'node:child_process';
 import {questions} from '../foundation/questions.mjs';
 import {foundationSql} from '../src/foundation.mjs';
 import {installedQuery} from '../src/content.mjs';
@@ -46,6 +48,18 @@ export function expandQuestion(question, sql, {install, settings, asOf, store, c
   return fill(installedQuery(question, sql, install).replace(/\[\[([\s\S]*?)\]\]/g, (_m, clause) =>
       [...clause.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].every(m => tags[m[1]]) ? clause : ''));
 }
+
+/** What `bq query` prints for one query, as JSON text. Its error is the last lines of what bq said. */
+export const bqQuery = (project, args, query) => new Promise((resolve, reject) => {
+  const child = execFile('bq', ['query', `--project_id=${project}`, '--use_legacy_sql=false', '--format=json', '--quiet', ...args],
+    {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024}, (error, out, err) => {
+      // bq prints a query's error on stdout; stderr can hold only library warnings.
+      if (error) reject(Error((out.trim() || err.trim() || error.message).split('\n').slice(-3).join(' ')));
+      else resolve(out);
+    });
+  child.stdin.on('error', () => {}); // bq ended before it read the query: its exit says why
+  child.stdin.end(query);
+});
 
 /** Every installed card: each question and each variant on its question's SQL, with that SQL. */
 export function installedCards() {
