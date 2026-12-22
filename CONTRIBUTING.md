@@ -49,30 +49,13 @@ Metabase versions it has not been verified on (`src/snapshot.mjs`; currently
 v0.64.1 and v0.65.3); widen that check only after this pass. Today (Live) reads
 Metabase's cache API, verified against v0.65.3.
 
-### Temporary DemoCo credentials
+### DemoCo access
 
-For the disposable installs above, use an existing approved test connection
-when available. Otherwise, with authorization to manage temporary DemoCo
-credentials:
-
-1. Confirm the active GCP account, list service accounts in `sm-democo` with
-   `gcloud iam service-accounts list`, and verify the dedicated live-test
-   identity can run BigQuery jobs and read the three demo datasets. Never use
-   a hosted app or backup identity. If the test identity or grants are missing,
-   get separate approval for the least-privilege IAM change.
-2. Inventory user-managed keys with `gcloud iam service-accounts keys list`.
-   A listed key cannot be downloaded again. Delete a previous test key only
-   when its exact ID is tied to a finished run and no consumer still needs it.
-   Preserve keys of uncertain ownership and report them.
-3. Install exit and signal cleanup before using `gcloud iam service-accounts
-   keys create` for the verified account. Use an explicit project and account,
-   a private temporary directory outside the checkout, and `umask 077`.
-   Track the returned key ID privately. Supply the JSON only to isolated
-   loopback Metabase instances with disposable storage and no credential logs.
-4. On success, failure or interruption, stop the instances, delete only the
-   run's key by ID with `gcloud iam service-accounts keys delete`, remove
-   local secret files and re-list keys to verify cleanup against the inventory.
-   Report unresolved cleanup immediately. Never rotate a serving key for a test.
+SourceMedium's release check does these installs, on both supported versions,
+before a change merges. It reads DemoCo with short-lived access through the
+maintainer's own Google login, so it needs no service account key. Never create
+one for a test. For a disposable install of your own, use an existing approved
+test connection.
 
 ## Hosted installs
 
