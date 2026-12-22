@@ -457,7 +457,7 @@ export const rows = {
     .map(([comparison,orders,revenue],i)=>({comparison,orders,revenue,order_key:'sample-'+i,
       order_source:['Google','Meta','Email','Meta',null][i],journey_last:['Google','Google','Meta',null,'Google'][i]})),
   mta_examples:[{reason:'Tagged, but no channel rule matches',order_key:'sample-7',source_system:'Ga4',visit_example:'shopify / web',source_medium:'google / cpc',campaign:'(not set)',
-    referrer:null,landing_page:'/shop',revenue:160,next_step:'Check visit tags with SourceMedium support'}],
+    referrer:null,landing_page:'/shop',revenue:160,next_step:'Check where the tag is set and whether it follows the UTM guide'}],
   mta_model_totals:[{modeled_purchases:2530,attributable_revenue:389000}],
   mta_depth:[['1',2030,311000,0],['2',430,66000,430],['3',70,12000,70]].map(([distinct_values,purchases,revenue,can_differ]) =>
     ({distinct_values,purchases,purchase_share:purchases/2530,revenue,can_differ})),
