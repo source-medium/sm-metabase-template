@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {questions} from '../foundation/questions.mjs';
 import {rows} from '../scripts/ui-capture/rows.mjs';
-import {NOT_READ, READS, daysOf, numbersFrom, skipped} from '../scripts/numbers.mjs';
+import {NOT_READ, READS, daysOf, numbersFrom, skipped, unclaimed} from '../scripts/numbers.mjs';
 
 const question = key => questions.find(q => q.key === key);
 const window = {from: '2026-11-01', to: '2026-11-03'};
@@ -25,9 +25,20 @@ test('a KPI card reports the whole window, its channel and the metric each outpu
 
 test('comparison rows carry the dates the SQL chose', () => {
   const row = {start_date: '2026-10-29', end_date: '2026-10-31', period_net_revenue: 1, period_summary_orders: 2, period_ad_spend: 3, period_mer: 4};
-  const [first] = numbersFrom(question('comparison'), [{...row, start_date: window.from, end_date: window.to}, row], window, null)
-    .filter(n => n.from === '2026-10-29');
+  const selected = {...row, start_date: window.from, end_date: window.to};
+  const lastYear = {...row, start_date: '2025-11-01', end_date: '2025-11-03'};
+  const [first] = numbersFrom(question('comparison'), [selected, row, lastYear], window, null).filter(n => n.from === '2026-10-29');
   assert.deepEqual([first.to, first.value], ['2026-10-31', '1']);
+  // Only the SQL knows a baseline's dates, so one it drops is known by the count.
+  assert.throws(() => numbersFrom(question('comparison'), [selected, row], window, null), /returned 2 of its 3 rows/);
+});
+
+test('a figure shown beside the claimed ones is named, and a label is not', () => {
+  const beside = key => unclaimed(question(key), rows[key]).map(s => s.output);
+  assert.ok(beside('kpis').includes('kpis.compare_net_revenue'));
+  assert.ok(beside('business').includes('business.spend_per_order'));
+  assert.deepEqual(beside('comparison').filter(o => /date|period_/.test(o)), []);
+  assert.deepEqual(beside('stores'), ['stores.net_revenue_change']);
 });
 
 // A query that loses its last day returns fewer rows, not wrong ones, so the missing ones are said.
