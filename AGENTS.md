@@ -74,9 +74,10 @@ installer uses the existing Metabase BigQuery connection and needs only a
 Metabase API key. For customer installs, editors and admins manage the
 warehouse key in SourceMedium's **Dashboards**. Leave customer credentials and IAM changes to the user.
 
-SourceMedium maintainers: release checks, the pre-merge check and temporary
-DemoCo credentials are in [CONTRIBUTING.md](CONTRIBUTING.md). Never use a hosted
-app or backup identity for a test, and never rotate a serving key for one.
+SourceMedium maintainers: release checks, the pre-merge check and DemoCo access
+are in [CONTRIBUTING.md](CONTRIBUTING.md). Never create a service account key or
+use a hosted app or backup identity for a test, and never rotate a serving key
+for one.
 
 ## Start from scratch
 
