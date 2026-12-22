@@ -60,6 +60,27 @@ function registry({store, asOf}) {
     {id: 'campaign_id', name: 'Campaign ID', column: 'ad_campaign_id', type: 'string/='},
     {id: 'ad_set', name: 'Ad set name', column: 'ad_group_name', type: 'string/contains'},
     {id: 'ad', name: 'Ad name', column: 'ad_name', type: 'string/contains'},
+    {id: 'ad_id', name: 'Ad ID', column: 'ad_id', type: 'string/='},
+    {id: 'campaign_tactic', name: 'Campaign tactic', column: 'ad_campaign_tactic', type: 'string/='},
+    // Multi-touch attribution: the published journey dimension every MTA question reads, and the
+    // journeys it keeps (foundation/sql/include/mta_journeys.sql).
+    {id: 'mta_dimension', name: 'Model dimension', variable: 'text', ...choice([['marketing_channel', 'Marketing channel'], ['ad', 'Ad'],
+      ['campaign', 'Campaign'], ['ad_group', 'Ad group'], ['landing_page', 'Landing page'], ['email_sms', 'Email/SMS']], 'marketing_channel')},
+    {id: 'mta_min_values', name: 'Minimum distinct values', variable: 'number', type: 'number/=', sectionId: 'number', required: true, default: [1]},
+    {id: 'mta_first_value', name: 'First-touch value', variable: 'text', ...text},
+    {id: 'mta_last_value', name: 'Last-touch value', variable: 'text', ...text},
+    // Health and model analysis share their order population
+    // (foundation/sql/include/mta_order_scope.sql).
+    {id: 'mta_renewals', name: 'Subscription renewals', variable: 'text', ...choice([['exclude', 'Exclude renewals'], ['include', 'Include renewals']], 'exclude')},
+    {id: 'mta_purchase', name: 'Purchase', variable: 'text', ...list([['first', 'First'], ['repeat', 'Repeat']])},
+    {id: 'mta_subscription', name: 'Subscription type', variable: 'text', ...list([['first', 'First subscription'], ['recurring', 'Recurring (includes renewals)'], ['once', 'One-time']])},
+    {id: 'mta_cart', name: 'Cart', variable: 'text', ...list([['mixed', 'Subscription & one-time']])},
+    {id: 'mta_response', name: 'Survey response', variable: 'text', ...list([['present', 'Answered'], ['missing', 'No response']])},
+    {id: 'mta_survey', name: 'Zero-party attribution contains', variable: 'text', ...text},
+    {id: 'mta_referrer', name: 'Referral domain contains', variable: 'text', ...text},
+    {id: 'mta_landing', name: 'Order landing page contains', variable: 'text', ...text},
+    ...[['mta_none', '(none) / (none)'], ['mta_direct', '(direct) / (none)'], ['mta_unset', 'Campaign (not set)']]
+      .map(([id, name]) => ({id, name, variable: 'text', ...list([['exclude', 'Exclude'], ['only', 'Only']])})),
     // The format's display name (foundation/sql/include/creative_format_filter.sql), so the
     // formats table's (none) row, a format a platform left blank, filters like any other.
     {id: 'asset_role', name: 'Asset type', column: 'asset_role', type: 'string/='},
