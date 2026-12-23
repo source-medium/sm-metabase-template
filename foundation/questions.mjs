@@ -755,7 +755,7 @@ export const questions = [
     description: 'One source per order: the most complete journey when several tools recorded the purchase, so a drop can mean another tool recorded more. Orders with no tracked journey are one row.',
     columns: headings({source_system: 'Tracking source', orders: 'Orders', order_share: 'Share of orders', revenue: 'Revenue', visited_share: 'With a visit before purchase', creditable_share: 'Creditable to a channel'})},
   {...MTA_MODEL, key: 'mta_model_totals', name: 'Modeled purchases', display: 'scalar', settings: neutralScalar('modeled_purchases'),
-    description: 'Valid Online DTC orders in the same selection as Health, attributable in the Model dimension with at least Minimum distinct values, and the first- and last-touch values selected.',
+    description: 'Valid Online DTC orders in the same selection as Health that the models can credit, with the first- and last-touch values selected. Channel, campaign, ad group and ad cover the same purchases, unless Minimum distinct values is above 1.',
     variants: [{key: 'mta_attributable_revenue', name: 'Attributable revenue', display: 'scalar', settings: neutralScalar('attributable_revenue')}]},
   {...MTA_HEALTH, key: 'mta_not_credited', name: 'Not credited: email and SMS get no first-touch or linear channel credit',
     description: 'Purchases in this selection with no creditable channel whose visits were email or SMS, counted as on Attribution health. Last touch credits email and SMS only where that is turned on for your account. These are channel figures: Model dimension and Minimum distinct values do not change them.',

@@ -1847,7 +1847,8 @@ class InstalledSql(unittest.TestCase):
     def test_mta_depth_counts_purchases_the_models_can_credit_differently(self):
         # By ad: order 1 has one ad. Order 2 has one ad and a later email visit's ad, which only last touch
         # credits and the distinct count leaves out. Order 3 has two ads, and its first and last touch agree.
-        # Order 4 has one ad, then an organic visit that takes last touch and names none.
+        # Order 4 has one ad, then an organic visit that takes last touch and names none. Order 5 has only an
+        # organic visit, so no ad can be credited, and it still counts: every breakdown covers the same purchases.
         self.db.execute("""
           CREATE SCHEMA tenant_sm_experimental;
           CREATE TABLE tenant_sm_experimental.obt_purchase_journeys_with_mta_models AS
@@ -1858,20 +1859,21 @@ class InstalledSql(unittest.TestCase):
                            for name, v in (("first_touch_revenue_impact", "100 * f"), ("last_touch_revenue_impact", "100 * l"), ("linear_revenue_impact", "100 * s"),
                                            ("first_touch_conversion_impact", "f"), ("last_touch_conversion_impact", "l"), ("linear_conversion_impact", "s"),
                                            ("days_to_conversion", "1"))) + """,
-            struct_pack(marketing_channels := true, ads := true, campaigns := true, ad_groups := true, landing_pages := true, email_sms := true) sm_is_purchase_attributable_by,
+            struct_pack(marketing_channels := true, ads := n > 0, campaigns := n > 0, ad_groups := n > 0, landing_pages := true, email_sms := true) sm_is_purchase_attributable_by,
             struct_pack(marketing_channels := n, ads := n, campaigns := n, ad_groups := n, landing_pages := n, email_sms := n) unique_dimension_value_count
           FROM (VALUES (1,1,NULL,0,0,0.0), (1,1,'Tote',1,1,1.0), (2,1,NULL,0,0,0.0), (2,1,'Tote',1,0,1.0), (2,1,'Emailed',0,1,0.0),
                        (3,2,NULL,0,0,0.0), (3,2,'Tote',1,0,0.4), (3,2,'Bag',0,0,0.3), (3,2,'Tote',0,1,0.3),
-                       (4,1,NULL,0,0,0.0), (4,1,'Tote',1,0,0.5), (4,1,'',0,1,0.5)) t(k,n,ad,f,l,s)
+                       (4,1,NULL,0,0,0.0), (4,1,'Tote',1,0,0.5), (4,1,'',0,1,0.5),
+                       (5,0,NULL,0,0,0.0), (5,0,'',1,1,1.0)) t(k,n,ad,f,l,s)
         """)
         self.mta_orders()
         depth = query(self.db, "mta_depth", store="sm_store_id='a'", mta_dimension="'ad'", mta_min_values="1")
-        self.assertEqual([(r["distinct_values"], r["purchases"], r["can_differ"]) for r in depth], [("1", 3, 2), ("2", 1, 1)])
+        self.assertEqual([(r["distinct_values"], r["purchases"], r["can_differ"]) for r in depth], [("0", 1, 0), ("1", 3, 2), ("2", 1, 1)])
         scope = dict(store="sm_store_id='a'", mta_dimension="'ad'", mta_min_values="1")
-        # The models divide the same four purchases, the organic visit's share on its own row.
+        # The models divide the same five purchases, the organic visits' share on its own row.
         credit = {r["dimension_value"]: (r["first_revenue"], r["linear_revenue"], r["last_revenue"]) for r in query(self.db, "mta_models", **scope)}
-        self.assertEqual(credit, {"Tote": (400, 320, 200), "Bag": (0, 30, 0), "Emailed": (0, 0, 100), "No matched ad": (0, 50, 100)})
-        self.assertEqual([sum(column) for column in zip(*credit.values())], [400, 400, 400])
+        self.assertEqual(credit, {"Tote": (400, 320, 200), "Bag": (0, 30, 0), "Emailed": (0, 0, 100), "No matched ad": (100, 150, 200)})
+        self.assertEqual([sum(column) for column in zip(*credit.values())], [500, 500, 500])
         self.assertEqual(len(query(self.db, "mta_models", mta_last_value="'No matched ad'", **scope)), 2)
 
     def test_mta_models_chart_draws_the_table_s_first_ten_values(self):

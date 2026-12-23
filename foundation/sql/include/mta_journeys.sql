@@ -29,9 +29,8 @@ mta_touches AS (
   CASE WHEN {{mta_dimension}} IN ('marketing_channel', 'ad', 'campaign', 'ad_group') THEN linear_conversion_impact.marketing_channel
    WHEN {{mta_dimension}} = 'landing_page' THEN linear_conversion_impact.landing_page WHEN {{mta_dimension}} = 'email_sms' THEN linear_conversion_impact.email_sms END AS linear_conversions,
   -- Journey fields, read from the purchase row.
-  CASE {{mta_dimension}} WHEN 'marketing_channel' THEN sm_is_purchase_attributable_by.marketing_channels WHEN 'ad' THEN sm_is_purchase_attributable_by.ads
-   WHEN 'campaign' THEN sm_is_purchase_attributable_by.campaigns WHEN 'ad_group' THEN sm_is_purchase_attributable_by.ad_groups
-   WHEN 'landing_page' THEN sm_is_purchase_attributable_by.landing_pages WHEN 'email_sms' THEN sm_is_purchase_attributable_by.email_sms END AS attributable,
+  CASE WHEN {{mta_dimension}} IN ('marketing_channel', 'ad', 'campaign', 'ad_group') THEN sm_is_purchase_attributable_by.marketing_channels
+   WHEN {{mta_dimension}} = 'landing_page' THEN sm_is_purchase_attributable_by.landing_pages WHEN {{mta_dimension}} = 'email_sms' THEN sm_is_purchase_attributable_by.email_sms END AS attributable,
   CASE {{mta_dimension}} WHEN 'marketing_channel' THEN unique_dimension_value_count.marketing_channels WHEN 'ad' THEN unique_dimension_value_count.ads
    WHEN 'campaign' THEN unique_dimension_value_count.campaigns WHEN 'ad_group' THEN unique_dimension_value_count.ad_groups
    WHEN 'landing_page' THEN unique_dimension_value_count.landing_pages WHEN 'email_sms' THEN unique_dimension_value_count.email_sms END AS distinct_values,
@@ -55,8 +54,9 @@ mta_touches AS (
    COALESCE(touch_value, ''), NULL)) AS credited_values
  FROM mta_touches GROUP BY 1, 2
 ), mta_selected AS (
- -- Attributable journeys in the dimension with at least Minimum distinct values. At 1 or below every
- -- attributable journey counts, including one whose distinct count is 0, as Attribution health counts it.
+ -- Journeys the dimension's split can credit, with at least Minimum distinct values. At 1 or below every
+ -- such journey counts, including one that names none, so channels, campaigns, ad groups and ads cover the
+ -- same purchases.
  SELECT * FROM mta_journeys
  WHERE purchase_rows = 1 AND attributable AND (distinct_values >= {{mta_min_values}} OR {{mta_min_values}} <= 1)
    -- The tables name a missing value (mta_unmatched), so the filters match it by that name. A channel matches
