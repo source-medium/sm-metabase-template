@@ -2,6 +2,20 @@
   "version": 1,
   "metrics": [
     {
+      "metric_name": "average_order_value_net_summary",
+      "metric_label": "Average Order Value (AOV) - Net (Executive Summary)",
+      "metric_description": "Net revenue divided by orders, from executive summary data: order_net_revenue_summary over order_count_summary. It is after refunds, each taken off on the day it was processed; Shopify's own average order value is before refunds. Group by sm_channel for one sales channel. average_order_value_net divides valid orders only, for splits the executive summary does not have, such as product, country or customer.",
+      "metric_type": "ratio",
+      "calculation": "order_net_revenue_summary / order_count_summary",
+      "has_filter": false,
+      "filter_condition": null,
+      "dependent_metrics": "order_net_revenue_summary, order_count_summary",
+      "underlying_model": "rpt_executive_summary_daily",
+      "metric_time_expression": "date",
+      "metric_time_grains": "day, week, month, quarter, year",
+      "value_format": "currency"
+    },
+    {
       "metric_name": "click_through_rate",
       "metric_label": "Click-Through Rate (CTR)",
       "metric_description": "Percentage of impressions that result in clicks",
