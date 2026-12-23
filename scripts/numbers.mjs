@@ -130,7 +130,7 @@ export function numbersFrom(question, rows, window, channel) {
   const claims = claimsOf(question);
   const returned = pivot(rows).map(row => scope(row, window)).filter(Boolean).map(each => ({...each, part: of(each.row)}));
   const figure = ({from, to}, {output, claim}) => ({output: `${question.key}.${output}`, ...(Array.isArray(claim) ? {ratio: claim} : {metric: claim}),
-    from, to, where: channel ? {sm_channel: channel} : {}});
+    ...(owes === daysOf ? {daily_only: true} : {}), from, to, where: channel ? {sm_channel: channel} : {}});
   const valueOf = (row, {column}) => {
     const value = row ? row[column] : null;
     if (value === undefined) throw Error(`${question.key} returned no ${column}`);
