@@ -442,7 +442,7 @@ export const rows = {
   ].map(([primary_label,discovery,orders,survey_orders,discount_orders],i) => ({primary_label,discovery,orders,survey_orders,discount_orders,order_key:'sample-'+i})),
   paid_attribution:[
     {platform:'Meta',campaign:'Summer',creative:'Tote in motion',credit_scope:'Ad',spend:900,platform_conversions:31,first_credit:22,linear_credit:19.5,last_credit:18,placement_count:2,listed_spend_share:1,listed_last_share:1},
-    {platform:'Google',campaign:'Brand',creative:'Store name',credit_scope:'Brand',spend:320,platform_conversions:25,first_credit:0,linear_credit:0,last_credit:0,placement_count:2,listed_spend_share:1,listed_last_share:1}],
+    {platform:'Google',campaign:'Brand',creative:'Store name',credit_scope:'Brand search',spend:320,platform_conversions:25,first_credit:0,linear_credit:0,last_credit:0,placement_count:2,listed_spend_share:1,listed_last_share:1}],
   // Attribution health counts valid Online DTC orders, renewals left out: 4,120 orders, all tracked.
   mta_health:[['All orders',4120,618000],['Tracked journey',4120,618000],['With a visit before purchase',4010,601000],['Marketing channel',2530,389000],['Ad',820,131000],
     ['Campaign',760,124000],['Ad group',790,127000],['Landing page',4010,601000],['Email/SMS',1240,176000]]
@@ -457,8 +457,9 @@ export const rows = {
     .map(([comparison,orders,revenue],i)=>({comparison,orders,revenue,order_key:'sample-'+i,
       order_source:['Google','Meta','Email','Meta',null][i],journey_last:['Google','Google','Meta',null,'Google'][i]})),
   mta_examples:[{reason:'Tagged, but no channel rule matches',order_key:'sample-7',source_system:'Ga4',visit_example:'shopify / web',source_medium:'google / cpc',campaign:'(not set)',
-    referrer:null,landing_page:'/shop',revenue:160,next_step:'Check visit tags with SourceMedium support'}],
+    referrer:null,landing_page:'/shop',revenue:160,next_step:'Check where the tag is set and whether it follows the UTM guide'}],
   mta_model_totals:[{modeled_purchases:2530,attributable_revenue:389000}],
+  mta_not_credited:[{not_credited:'Email/SMS',purchases:1000,revenue:141000}],
   mta_depth:[['1',2030,311000,0],['2',430,66000,430],['3',70,12000,70]].map(([distinct_values,purchases,revenue,can_differ]) =>
     ({distinct_values,purchases,purchase_share:purchases/2530,revenue,can_differ})),
   mta_models:[['Organic search',168000,161000,152000,1120,1080,1010],['Affiliate',61000,70000,80000,350,400,460],

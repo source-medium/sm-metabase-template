@@ -1,5 +1,5 @@
--- Online DTC ads outside brand campaigns, which receive no credit, and one row without an ad ID for what names
--- no ad: visits matched only to a campaign or ad group, and spend the platform reports above the ad.
+-- Online DTC ads, and one row without an ad ID for what names no ad: visits matched only to a campaign or ad group,
+-- and spend the platform reports above the ad.
 WITH ads AS (
  SELECT
   IF(waterfall_level = 'ad_level' AND ad_id IS NOT NULL,
@@ -10,7 +10,7 @@ WITH ads AS (
   SUM(ad_spend) AS spend, SUM(sm_first_touch_revenue) AS first_revenue, SUM(sm_linear_revenue) AS linear_revenue,
   SUM(sm_last_touch_revenue) AS last_revenue, SUM(ad_platform_reported_revenue) AS platform_revenue
  FROM `EXPERIMENTAL.rpt_ad_attribution_performance_daily`
- WHERE {{date}} AND sm_channel = 'online_dtc' AND LOWER(IFNULL(ad_campaign_tactic, '')) != 'brand'
+ WHERE {{date}} AND sm_channel = 'online_dtc'
   [[AND {{store}}]] [[AND {{ad_platform}}]] [[AND {{campaign}}]] [[AND {{ad}}]] [[AND {{ad_id}}]] [[AND {{campaign_tactic}}]]
  GROUP BY 1, 2
 ), ranked AS (

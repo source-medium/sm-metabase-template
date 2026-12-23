@@ -1,6 +1,6 @@
 -- @include mta_journeys
 , credited AS (
- SELECT COALESCE(touch_value, 'Unknown') AS dimension_value,
+ SELECT COALESCE(touch_value, (SELECT label FROM mta_unmatched)) AS dimension_value,
   SUM(first_revenue) AS first_revenue, SUM(linear_revenue) AS linear_revenue, SUM(last_revenue) AS last_revenue,
   SUM(first_conversions) AS first_conversions, SUM(linear_conversions) AS linear_conversions, SUM(last_conversions) AS last_conversions
  FROM mta_touches JOIN mta_selected USING (sm_store_id, purchase_sm_order_key)

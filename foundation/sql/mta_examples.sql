@@ -6,7 +6,7 @@ SELECT reasons.label AS reason, o.sm_order_key AS order_key, o.source_system, o.
    WHEN 'not_tracked' THEN 'Check the purchase event and order ID'
    WHEN 'purchase_only' THEN 'Check that earlier visits are tracked. A renewal has none'
    WHEN 'email_sms_only' THEN 'Review the Email/SMS breakdown'
-   WHEN 'unmatched_tags' THEN 'Check visit tags with SourceMedium support'
+   WHEN 'unmatched_tags' THEN 'Check where the tag is set and whether it follows the UTM guide'
    WHEN 'excluded_channel' THEN 'Nothing to fix if the channel is right'
    WHEN 'untagged' THEN 'Check entry links and redirects'
  END AS next_step

@@ -1,6 +1,6 @@
 -- @include mta_journeys
 , by_first AS (
- SELECT COALESCE(first_value, 'Unknown') AS first_value, COUNT(*) AS purchases,
+ SELECT COALESCE(first_value, (SELECT label FROM mta_unmatched)) AS first_value, COUNT(*) AS purchases,
   AVG(days_to_conversion) AS average_days, SUM(purchase_revenue) AS revenue
  FROM mta_selected GROUP BY 1
 ), ranked AS (

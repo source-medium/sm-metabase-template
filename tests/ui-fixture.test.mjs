@@ -23,6 +23,8 @@ test('MTA coverage, gap reasons, Compare and model previews reconcile before rou
     assert.equal(sum(table, 'revenue'), all.revenue);
   }
   assert.equal(rows.mta_compare.find(row => row.comparison === 'No journey credit').orders, all.orders - eligible.orders);
+  assert.equal(rows.mta_not_credited.find(row => row.not_credited === 'Email/SMS').purchases,
+    rows.mta_reasons.find(row => row.reason === 'Email or SMS, no creditable channel').orders);
   for (const model of ['first', 'linear', 'last']) {
     assert.equal(sum(rows.mta_models, model + '_conversions'), eligible.orders);
     assert.equal(sum(rows.mta_models, model + '_revenue'), rows.mta_model_totals[0].attributable_revenue);
