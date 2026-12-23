@@ -5,8 +5,13 @@ WITH ads AS (
   IF(waterfall_level = 'ad_level' AND ad_id IS NOT NULL,
   -- @include ad_platform_name
   , NULL) AS platform, IF(waterfall_level = 'ad_level', ad_id, NULL) AS ad_id,
-  COALESCE(MAX(ad_name), 'Unnamed ad') AS ad_name, MAX(ad_campaign_name) AS campaign,
-  MAX(ad_campaign_tactic) AS tactic, MAX(ad_creative_image_url) AS image_url,
+  COALESCE(MAX(ad_name), 'Unnamed ad') AS ad_name,
+  -- Trust IDs across renames. Compare names too when some named rows lack an ID.
+  IF(MIN(ad_campaign_id) != MAX(ad_campaign_id)
+     OR (COUNTIF(ad_campaign_id IS NULL AND ad_campaign_name IS NOT NULL) > 0 AND MIN(ad_campaign_name) != MAX(ad_campaign_name)),
+     'Multiple campaigns', ARRAY_AGG(ad_campaign_name IGNORE NULLS ORDER BY date DESC, ad_campaign_name DESC LIMIT 1)[SAFE_OFFSET(0)]) AS campaign,
+  IF(MIN(ad_campaign_tactic) != MAX(ad_campaign_tactic), 'Multiple tactics', MAX(ad_campaign_tactic)) AS tactic,
+  MAX(ad_creative_image_url) AS image_url,
   SUM(ad_spend) AS spend, SUM(sm_first_touch_revenue) AS first_revenue, SUM(sm_linear_revenue) AS linear_revenue,
   SUM(sm_last_touch_revenue) AS last_revenue, SUM(ad_platform_reported_revenue) AS platform_revenue
  FROM `EXPERIMENTAL.rpt_ad_attribution_performance_daily`

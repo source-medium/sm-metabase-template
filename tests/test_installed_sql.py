@@ -1968,12 +1968,36 @@ class InstalledSql(unittest.TestCase):
         ambiguous, = query(self.db, "mta_compare", mta_subscription="'recurring'")
         self.assertEqual((ambiguous["comparison"], ambiguous["journey_last"]), ("No journey credit", None))
 
+    def test_mta_ads_use_names_only_when_campaign_ids_are_incomplete(self):
+        self.db.execute("""
+          CREATE SCHEMA tenant_sm_experimental;
+          CREATE TABLE tenant_sm_experimental.rpt_ad_attribution_performance_daily AS
+          SELECT 'a' sm_store_id, DATE '2020-10-12' + offset_days date, 'online_dtc' sm_channel,
+            'applovin' source_system, 'ad_level' waterfall_level, id ad_id, id ad_name,
+            campaign ad_campaign_id, name ad_campaign_name,
+            IF(campaign = 'b', 'remarketing', 'prospecting') ad_campaign_tactic,
+            NULL ad_creative_image_url, 1.0 ad_spend, 1.0 sm_first_touch_revenue,
+            1.0 sm_linear_revenue, 1.0 sm_last_touch_revenue, 2.0 ad_platform_reported_revenue
+          FROM (VALUES ('mixed',0,'a','One'), ('mixed',0,NULL,'Two'),
+                       ('unknown',0,NULL,'One'), ('unknown',0,NULL,'Two'),
+                       ('shared',0,'a','One'), ('shared',0,'b','One'),
+                       ('rename',0,'a','Old'), ('rename',1,'a','New')) t(id,offset_days,campaign,name)
+        """)
+        ads = query(self.db, "mta_ads", store="sm_store_id='a'")
+        self.assertEqual({r["ad_id"]: r["campaign"] for r in ads},
+                         {"mixed": "Multiple campaigns", "unknown": "Multiple campaigns",
+                          "shared": "Multiple campaigns", "rename": "New"})
+        self.assertEqual({r["ad_id"]: r["tactic"] for r in ads},
+                         {"mixed": "prospecting", "unknown": "prospecting",
+                          "shared": "Multiple tactics", "rename": "prospecting"})
+
     def test_mta_ads_names_platforms_and_ads_and_keeps_what_names_no_ad(self):
         self.db.execute("""
           CREATE SCHEMA tenant_sm_experimental;
           CREATE TABLE tenant_sm_experimental.rpt_ad_attribution_performance_daily AS
           SELECT 'a' sm_store_id, DATE '2020-10-12' date, channel sm_channel, platform source_system, level || '_level' waterfall_level,
-            id ad_id, name ad_name, 'Campaign' ad_campaign_name, tactic ad_campaign_tactic, 'Search' ad_campaign_type,
+            id ad_id, name ad_name, platform ad_campaign_id, 'Campaign ' || platform ad_campaign_name,
+            tactic ad_campaign_tactic, 'Search' ad_campaign_type,
             NULL ad_creative_image_url, spend::double ad_spend,
             1.0 sm_first_touch_revenue, 1.0 sm_linear_revenue, 1.0 sm_last_touch_revenue, 2.0 ad_platform_reported_revenue
           FROM (VALUES ('online_dtc','ad','meta_ads','1','Tote','prospecting',10), ('online_dtc','ad','facebook_ads','1','Tote','prospecting',5),
@@ -1990,11 +2014,14 @@ class InstalledSql(unittest.TestCase):
                           ("Google", "2", "Unnamed ad", 4),
                           ("Meta", "90000000535607", "#535607 · Bag", 2), ("Meta", "5", "#5 · Bag", 1)])
         self.assertEqual({r["ad_count"] for r in ads}, {5})
+        # The same ad ran in two campaigns on one date. Its credit is the sum across both.
+        self.assertEqual((ads[2]["campaign"], ads[2]["linear_revenue"]), ("Multiple campaigns", 2))
+        self.assertEqual(ads[1]["campaign"], "Campaign google_ads")
         self.assertEqual((ads[0]["last_revenue"], ads[0]["last_roas"]), (2, None))
         # Past 200 ads the rest are one row, last, so the rows still add up to every ad's spend and credit.
         self.db.execute("""
           INSERT INTO tenant_sm_experimental.rpt_ad_attribution_performance_daily
-          SELECT 'a', DATE '2020-10-12', 'online_dtc', 'meta_ads', 'ad_level', 'tail-' || i, 'Tail ' || i, 'Campaign', 'prospecting',
+          SELECT 'a', DATE '2020-10-12', 'online_dtc', 'meta_ads', 'ad_level', 'tail-' || i, 'Tail ' || i, 'tail', 'Campaign', 'prospecting',
             'Search', NULL, 0.5, 1, 1, 1, 2
           FROM range(200) t(i)
         """)

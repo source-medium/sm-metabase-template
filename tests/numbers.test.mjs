@@ -44,6 +44,12 @@ test('a figure shown beside the claimed ones is named, and a label is not', () =
 
 // A query that loses its last day returns fewer rows, not wrong ones, so the missing ones are said.
 test('a total or day with no row is reported as a blank', () => {
+  for (const [key, read] of Object.entries(READS)) {
+    if (read.owes !== daysOf) continue;
+    const {numbers, lists} = numbersFrom(question(key), [], window, null);
+    const figures = [...numbers, ...lists];
+    assert.ok(figures.length && figures.every(n => n.daily_only && n.from === n.to), key);
+  }
   assert.deepEqual(daysOf(window).map(d => d.from), ['2026-11-01', '2026-11-02', '2026-11-03']);
   const blank = numbersFrom(question('business'), [], window, null).numbers.filter(n => n.output === 'business.net_revenue');
   assert.deepEqual(blank.map(n => [n.from, n.to, n.value]),
