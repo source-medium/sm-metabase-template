@@ -1,7 +1,9 @@
 WITH placements AS (
 SELECT source_system AS platform, ad_campaign_name AS campaign, ad_name AS creative,
  CASE WHEN sm_channel IS NULL OR sm_channel!='online_dtc' THEN 'Outside Online DTC'
-      WHEN LOWER(ad_campaign_tactic)='brand' THEN 'Brand'
+      WHEN
+      -- @include brand_search_campaign
+      THEN 'Brand search'
       WHEN waterfall_level='channel_level' THEN 'Channel only'
       WHEN waterfall_level='campaign_level' THEN 'Campaign'
       WHEN waterfall_level='ad_group_level' THEN 'Ad group'
