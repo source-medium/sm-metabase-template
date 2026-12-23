@@ -29,7 +29,6 @@
      WHEN COUNTIF(NOT is_purchase) = 0 THEN 'purchase_only'
      WHEN LOGICAL_OR(NOT is_purchase AND channel_touch) THEN 'email_sms_only'
      WHEN LOGICAL_OR(NOT is_purchase AND unmatched) THEN 'unmatched_tags'
-     WHEN LOGICAL_OR(NOT is_purchase AND excluded AND channel = 'brand_search') THEN 'brand_search_only'
      WHEN LOGICAL_OR(NOT is_purchase AND excluded) THEN 'excluded_channel'
      ELSE 'untagged' END AS reason
  FROM (SELECT *, IFNULL(channel = '(other)' AND COALESCE(utm_source, utm_medium, referrer) IS NOT NULL, FALSE) AS unmatched,
@@ -43,8 +42,7 @@
    IFNULL(p.by_marketing_channel, FALSE) AS by_marketing_channel, IFNULL(p.by_ad, FALSE) AS by_ad,
    IFNULL(p.by_campaign, FALSE) AS by_campaign, IFNULL(p.by_ad_group, FALSE) AS by_ad_group,
    IFNULL(p.by_landing_page, FALSE) AS by_landing_page, IFNULL(p.by_email_sms, FALSE) AS by_email_sms,
-   CASE WHEN p.reason = 'unmatched_tags' THEN p.unmatched_visit
-     WHEN p.reason IN ('brand_search_only', 'excluded_channel') THEN p.excluded_visit END AS visit_example,
+   CASE p.reason WHEN 'unmatched_tags' THEN p.unmatched_visit WHEN 'excluded_channel' THEN p.excluded_visit END AS visit_example,
    IFNULL(p.visited, FALSE) AS visited, IFNULL(p.reason, 'not_tracked') AS reason, p.purchase_revenue
  FROM mta_scope o LEFT JOIN mta_health_purchases p ON p.sm_store_id = o.sm_store_id AND p.sm_order_key = o.sm_order_key
 )

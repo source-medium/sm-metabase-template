@@ -449,8 +449,7 @@ export const rows = {
     .map(([dimension,orders,revenue]) => ({dimension,orders,order_share:orders/4120,revenue,revenue_share:revenue/618000})),
   mta_reasons:[['Creditable to a channel','Creditable',2530,389000],['No tracked journey','Worth checking',0,null],['No qualifying visit','Worth checking',110,14000],
     ['Tagged, but no channel rule matches','Worth checking',230,35000],['Only untagged visits','Worth checking',230,36000],
-    ['Email or SMS, no creditable channel','Not credited by design',850,120000],['Brand search, no creditable channel','Not credited by design',150,21000],
-    ['A channel the models never credit','Not credited by design',20,3000]]
+    ['Email or SMS, no creditable channel','Not credited by design',1000,141000],['A channel the models never credit','Not credited by design',20,3000]]
     .map(([reason,reason_group,orders,revenue]) => ({reason,reason_group,orders,order_share:orders/4120,revenue})),
   mta_sources:[{source_system:'Ga4',orders:2310,order_share:2310/4120,revenue:352000,visited_share:0.98,creditable_share:0.66},
     {source_system:'Elevar',orders:1810,order_share:1810/4120,revenue:266000,visited_share:0.965,creditable_share:0.56}],
@@ -460,7 +459,7 @@ export const rows = {
   mta_examples:[{reason:'Tagged, but no channel rule matches',order_key:'sample-7',source_system:'Ga4',visit_example:'shopify / web',source_medium:'google / cpc',campaign:'(not set)',
     referrer:null,landing_page:'/shop',revenue:160,next_step:'Check where the tag is set and whether it follows the UTM guide'}],
   mta_model_totals:[{modeled_purchases:2530,attributable_revenue:389000}],
-  mta_not_credited:[{not_credited:'Email/SMS',purchases:850,revenue:120000},{not_credited:'Brand search',purchases:150,revenue:21000}],
+  mta_not_credited:[{not_credited:'Email/SMS',purchases:1000,revenue:141000}],
   mta_depth:[['1',2030,311000,0],['2',430,66000,430],['3',70,12000,70]].map(([distinct_values,purchases,revenue,can_differ]) =>
     ({distinct_values,purchases,purchase_share:purchases/2530,revenue,can_differ})),
   mta_models:[['Organic search',168000,161000,152000,1120,1080,1010],['Affiliate',61000,70000,80000,350,400,460],
