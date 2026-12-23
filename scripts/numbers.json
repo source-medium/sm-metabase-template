@@ -6,6 +6,7 @@
     "business.gross_revenue": "order_gross_revenue_summary",
     "business.mer": "marketing_efficiency_ratio_summary",
     "business.net_revenue": "order_net_revenue_summary",
+    "business.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
     "business.new_orders": "new_customer_order_count_summary",
     "business.refunds": "order_refunds_summary",
     "business.repeat_orders": "repeat_customer_order_count_summary",
@@ -39,6 +40,7 @@
     "kpis.ad_spend": "total_ad_spend_summary",
     "kpis.mer": "marketing_efficiency_ratio_summary",
     "kpis.net_revenue": "order_net_revenue_summary",
+    "kpis.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
     "kpis.sessions": "website_sessions_summary",
     "kpis.summary_orders": "order_count_summary",
     "paid_breakdown.ad_spend": "total_ad_spend by source_system (some of them), all channels only",
@@ -77,6 +79,7 @@
     "stores.ad_spend": "total_ad_spend_summary",
     "stores.mer": "marketing_efficiency_ratio_summary",
     "stores.net_revenue": "order_net_revenue_summary",
+    "stores.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
     "stores.summary_orders": "order_count_summary",
     "subscription_movement.period_cancellations": "cancelled_subscriptions, all channels only",
     "subscription_movement.period_starts": "new_subscriptions, all channels only",
@@ -86,16 +89,13 @@
     "trend.ad_spend": "total_ad_spend_summary",
     "trend.mer": "marketing_efficiency_ratio_summary",
     "trend.net_revenue": "order_net_revenue_summary",
+    "trend.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
     "trend.sessions": "website_sessions_summary",
     "trend.summary_orders": "order_count_summary"
   },
   "unproven": {
-    "business.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
     "business.spend_per_order": "total_ad_spend_summary / order_count_summary",
     "business.spend_per_session": "total_ad_spend_summary / website_sessions_summary",
-    "business.spend_share_of_revenue": "total_ad_spend_summary / order_net_revenue_summary",
-    "kpis.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
-    "stores.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary",
-    "trend.net_revenue_per_summary_order": "order_net_revenue_summary / order_count_summary"
+    "business.spend_share_of_revenue": "total_ad_spend_summary / order_net_revenue_summary"
   }
 }
