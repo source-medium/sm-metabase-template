@@ -116,7 +116,7 @@ with `neutralScalar(column)`, which shows the value without a comparison, as the
 Ad spend card does. A table's change columns take `changeColors(...columns)` only
 when higher is better: leave spend and columns that mix measures uncolored.
 Comparison number cards show Metabase's normal empty state when their selected
-value is undefined, such as revenue per order with no orders. Zero still displays
+value is undefined, such as average order value with no orders. Zero still displays
 as zero. Tables and line charts retain null values and gaps.
 
 ## Add a tab or dashboard

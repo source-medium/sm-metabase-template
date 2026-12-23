@@ -682,7 +682,7 @@ const liveFigures = {
   order_count_summary: ['Orders', 'count', 142, 131],
   new_customer_order_count_summary: ['New customer orders', 'count', 48, 52],
   repeat_customer_order_count_summary: ['Repeat customer orders', 'count', 94, 79],
-  average_order_value_gross: ['Average order value', 'currency', 20110.40 / 142, 18620.00 / 131],
+  average_order_value_gross: ['Average order value (gross)', 'currency', 20110.40 / 142, 18620.00 / 131],
   order_gross_revenue_summary: ['Gross checkout sales', 'currency', 20110.40, 18620.00],
   order_discounts_summary: ['Discounts', 'currency', -1689.85, -1639.90],
   website_sessions_summary: ['Sessions', 'count', 6240, 5910],

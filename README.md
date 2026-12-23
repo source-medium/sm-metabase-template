@@ -46,7 +46,7 @@ delivers its tables, so a missing source never hides the others.
 | Tab | Questions | Source |
 | --- | --- | --- |
 | Today (Live) | Gross sales after discounts and orders so far today beside their pacing, then sales, advertising and sessions metrics against the comparison day, provisional until Core settles. Installed only under the conditions in [Today (Live)](#today-live) | `rpt_live_executive_summary_hourly` |
-| Overview | Net revenue, signed channel contributions, the effects of order volume and revenue per order, daily or cumulative trends, and the underlying comparisons | `rpt_executive_summary_daily` |
+| Overview | Net revenue, signed channel contributions, the effects of order volume and average order value, daily or cumulative trends, and the underlying comparisons | `rpt_executive_summary_daily` |
 | Business review | Revenue and deductions and new vs repeat purchases against the comparison, a business summary by day, week or month, and each store's currency, time zone and latest data date | `rpt_executive_summary_daily`, `dim_stores` |
 | Performance tables | Revenue and orders, marketing efficiency, and new and repeat purchases by day, week or month, plus ad platform delivery and results by period (CPM, CPC, conversion rate) | `rpt_executive_summary_daily`, `rpt_ad_performance_daily` |
 | All stores | With two or more stores: one row per store with revenue change and latest data date, never a cross-store total; a store name opens its executive summary for the same dates, channel and comparisons | `rpt_executive_summary_daily`, `dim_stores` |
