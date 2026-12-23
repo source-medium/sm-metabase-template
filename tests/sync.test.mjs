@@ -246,7 +246,7 @@ test('the full foundation reuses questions and maps only each question\'s actual
   const dashboard = m.dashboards.get(installed.ids['dashboard:foundation']);
   // The commerce tabs follow the summary, so they show in the tab bar at desktop width.
   assert.deepEqual(dashboard.tabs.map(t => t.name), ['Overview', 'Business review', 'Subscriptions', 'Fulfillment', 'Inventory', 'Customer service',
-    'Attribution', 'Performance tables', 'All stores', 'Paid marketing', 'Creatives', 'Products', 'Retention', 'Geography', 'Orders', 'Data']);
+    'Attribution', 'Attribution health', 'Model analysis', 'Ad creatives', 'Performance tables', 'All stores', 'Paid marketing', 'Creatives', 'Products', 'Retention', 'Geography', 'Orders', 'Data']);
   const placed = dashboards().filter(d => d.combined !== false && d.key !== 'dashboard:live').flatMap(d => d.cards).length;
   assert.equal(dashboard.dashcards.length, placed);
   assert.equal(new Set(dashboard.dashcards.map(c => c.card_id)).size, placed);
@@ -758,6 +758,18 @@ test('section filters show on their cards, and a filter other tabs read stays in
     assert.ok(!dashboard.dashcards.some(card => card.inline_parameters?.includes('journey_cohort')));
     assert.deepEqual(inline(key, 'journey_paths'), ['journey_channel']);
     assert.deepEqual(inline(key, 'journey_order'), ['journey_example']);
+  }
+  // Order filters reach all Health and Model cards. Do not segment ad spend.
+  for (const key of ['dashboard:mta', 'dashboard:foundation']) {
+    const dashboard = m.dashboards.get(installed.ids[key]);
+    const orders = ['mta_health', 'mta_reasons', 'mta_sources', 'mta_compare', 'mta_examples',
+      'mta_model_totals', 'mta_attributable_revenue', 'mta_models_chart', 'mta_depth', 'mta_models', 'mta_days']
+      .map(name => installed.ids['question:' + name]).sort();
+    for (const filter of ['renewals','purchase','subscription','cart','response','survey','referrer','landing','none','direct','unset']) {
+      const cards = dashboard.dashcards.filter(card => card.parameter_mappings.some(mapping => mapping.parameter_id === 'mta_' + filter));
+      assert.deepEqual(cards.map(card => card.card_id).sort(), orders, key + ' ' + filter);
+    }
+    assert.deepEqual(dashboard.parameters.find(parameter => parameter.id === 'mta_renewals')?.default, ['exclude'], key);
   }
   assert.deepEqual(inline('dashboard:attribution', 'paid_attribution'), ['ad', 'ad_platform', 'ad_set', 'campaign', 'campaign_id']);
   assert.deepEqual(inline('dashboard:foundation', 'paid_attribution'), []);

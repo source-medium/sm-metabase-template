@@ -36,6 +36,14 @@ It expands each question's filters the way Metabase does and never prints rows.
 Every filter takes its default; `--set` gives one another value, and optional
 filters stay unset unless set.
 
+`node scripts/numbers.mjs` prints the numbers the summary and ad delivery questions show, with
+the catalog metric each one claims. SourceMedium's release check compares them with the
+warehouse's published definitions; the script itself judges nothing. A new question that names
+catalog `metrics` goes in its `READS`, or in `NOT_READ` with the reason, and a test holds it to
+that. The output holds real figures: never commit it or paste it in an issue or pull request.
+`scripts/numbers.json` records which metric each number is; the check fails when they differ, and
+writes the file when the change is meant.
+
 ## Live Metabase check
 
 Before a release, install into a disposable Metabase of each supported version
@@ -49,30 +57,13 @@ Metabase versions it has not been verified on (`src/snapshot.mjs`; currently
 v0.64.1 and v0.65.3); widen that check only after this pass. Today (Live) reads
 Metabase's cache API, verified against v0.65.3.
 
-### Temporary DemoCo credentials
+### DemoCo access
 
-For the disposable installs above, use an existing approved test connection
-when available. Otherwise, with authorization to manage temporary DemoCo
-credentials:
-
-1. Confirm the active GCP account, list service accounts in `sm-democo` with
-   `gcloud iam service-accounts list`, and verify the dedicated live-test
-   identity can run BigQuery jobs and read the three demo datasets. Never use
-   a hosted app or backup identity. If the test identity or grants are missing,
-   get separate approval for the least-privilege IAM change.
-2. Inventory user-managed keys with `gcloud iam service-accounts keys list`.
-   A listed key cannot be downloaded again. Delete a previous test key only
-   when its exact ID is tied to a finished run and no consumer still needs it.
-   Preserve keys of uncertain ownership and report them.
-3. Install exit and signal cleanup before using `gcloud iam service-accounts
-   keys create` for the verified account. Use an explicit project and account,
-   a private temporary directory outside the checkout, and `umask 077`.
-   Track the returned key ID privately. Supply the JSON only to isolated
-   loopback Metabase instances with disposable storage and no credential logs.
-4. On success, failure or interruption, stop the instances, delete only the
-   run's key by ID with `gcloud iam service-accounts keys delete`, remove
-   local secret files and re-list keys to verify cleanup against the inventory.
-   Report unresolved cleanup immediately. Never rotate a serving key for a test.
+SourceMedium's release check does these installs, on both supported versions,
+before a change merges. It reads DemoCo with short-lived access through the
+maintainer's own Google login, so it needs no service account key. Never create
+one for a test. For a disposable install of your own, use an existing approved
+test connection.
 
 ## Hosted installs
 
@@ -127,6 +118,44 @@ Capture boots a fresh Metabase 0.65.3 container on loopback and installs the com
 from the foundation definitions, and Today (Live) for one store as its own `live` route. Its questions return deterministic visual fixtures from the
 temporary PostgreSQL fixture. Filters display their installed defaults. This checks dashboard
 presentation. SQL reconciliation and filter behavior require the normal installer verification.
+
+### Without Docker
+
+`--runtime native` runs the same Metabase from its jar on a Java 21 with a throwaway native
+PostgreSQL 17, both bound to 127.0.0.1, in a private temporary directory removed on exit. Download
+`https://downloads.metabase.com/v0.65.3/metabase.jar` (SHA-256
+`5230dea520f341bf60250f59e882e2cf69c958f7bed42eec05cb4b7c61cf6bf5` when this was written). Any
+Java 21 works, such as Temurin's JDK unpacked in a folder of your own. `--chrome` uses your
+installed Google Chrome instead of Playwright's browser download:
+
+```sh
+node scripts/ui-capture/capture.mjs --out /tmp/packet --runtime native \
+  --metabase-jar ~/.local/share/sm-metabase-preview/metabase-0.65.3.jar \
+  --java ~/.local/share/sm-metabase-preview/temurin-21.jdk/Contents/Home/bin/java \
+  --pg-bin /opt/homebrew/opt/postgresql@17/bin --chrome --viewport desktop --theme light
+```
+
+### Preview on warehouse rows
+
+`--bq` fills each card with its installed question's own result: the SQL `verify-sql.mjs`
+compiles, run read-only through your own `bq` login for one store and the dates you give, each
+query capped at `--max-bytes` (default 200 MiB) and `--max-rows` rows (default 2,000). It takes
+`verify-sql.mjs`'s `--project`, `--dataset`, `--metadata-dataset`, `--experimental-dataset`,
+`--store`, `--from`, `--to`, `--channel`, `--set` and `--only`, and the Date filter shows that range.
+With `--only`, the questions it names read the warehouse and every other card keeps its synthetic rows:
+
+```sh
+node scripts/ui-capture/capture.mjs --out /tmp/packet --runtime native ... \
+  --bq --project sm-democo --dataset sm_transformed_v2 --store democo \
+  --from 2026-11-01 --to 2026-11-30 --routes attribution-health,model-analysis \
+  --only mta_health,mta_sources,mta_model_totals,mta_depth,mta_models
+```
+
+Use it to design against real numbers. The rows are kept in memory and in the preview's own
+database, removed on exit, and the packet is a local folder. Use the demo warehouse by default.
+A maintainer authorized to read a customer's warehouse may preview it the same way, read-only,
+with no service-account keys or IAM changes; keep that packet on your machine and never put its
+screenshots or numbers in an issue or pull request (see Screenshots and data).
 
 Run `uv run --script tests/test_installed_sql.py` to check the installed questions on synthetic
 warehouse rows. This CI job expands the installer's metric snippets and uses SQLGlot and DuckDB

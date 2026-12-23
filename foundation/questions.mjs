@@ -31,8 +31,6 @@ const paidMetrics = {
   platform_roas: 'platform_return_on_ad_spend', cost_per_platform_conversion: 'platform_cost_per_conversion',
   click_through_rate: 'click_through_rate',
 };
-// Both views read the same campaign aggregates before classification or ranking.
-const campaignMetrics = {...paidMetrics, cost_per_click: ['total_ad_spend', 'total_ad_clicks']};
 const pick = (metrics, ...aliases) => Object.fromEntries(aliases.map(alias => [alias, metrics[alias]]));
 
 export const SUMMARY = 'rpt_executive_summary_daily';
@@ -151,6 +149,14 @@ const ORDER_EVIDENCE_FIELDS = [...SIGNAL_FIELDS, 'sm_utm_source', 'sm_utm_medium
 // include/signals_selected reads the UTC partition column as well as the store-local day.
 const JOURNEY_EVIDENCE = {...JOURNEY_SOURCE, fct_order_attribution_signals: [...SIGNAL_FIELDS, 'order_processed_at', 'attribution_signal_parsed']};
 const journey = {table: 'obt_orders', date: 'order_processed_at_local_datetime', dateAlias: 'selected_calendar.date', requires: JOURNEY_SOURCE};
+const MTA_ORDERS = [...ELIGIBLE_ORDERS_SOURCE.obt_orders, 'sm_channel', 'sm_valid_order_index', 'is_recurring_subscription_order',
+  'is_first_subscription_order', 'sm_order_type', 'sm_zero_party_attribution_source', 'sm_order_referrer_domain',
+  'sm_order_landing_page', 'sm_utm_source_medium', 'sm_utm_campaign', 'order_net_revenue'];
+// What include/mta_health_orders reads: valid Online DTC orders and their tracked journeys.
+const MTA_HEALTH = {table: 'obt_orders', date: 'order_processed_at_local_datetime', dateAlias: 'selected_calendar.date',
+  requires: {obt_orders: MTA_ORDERS,
+    obt_purchase_journeys_with_mta_models: ['sm_store_id', 'purchase_sm_order_key', 'purchase_local_datetime', 'sm_event_name', 'source_system',
+      'sm_is_purchase_attributable_by', 'is_valid_touch', 'dimension_value', 'attribution_metadata']}};
 // What include/billing_states reads; every question that includes it requires all of it.
 const BILLING_SOURCE = {obt_subscription_charges: ['sm_store_id', 'charge_id', 'charge_currency_code', 'charge_amount', 'charge_scheduled_date', 'charge_retry_at', 'charge_error_type', 'charge_status', 'is_failed', 'reporting_timezone']};
 // The ticket fields a closed ticket needs (foundation/sql/include/closed_ticket.sql).
@@ -288,6 +294,13 @@ const queueAgeChart = (label, ageLabel) => ({
  *   Date filter that returns a row whenever its source has rows in scope, so an empty result means
  *   the source is not published there; everything else keeps Metabase's "No results".
  */
+const MTA_JOURNEYS = 'obt_purchase_journeys_with_mta_models';
+// The journey fields foundation/sql/include/mta_journeys.sql reads.
+const MTA_FIELDS = ['sm_store_id', 'purchase_local_datetime', 'purchase_sm_order_key', 'sm_event_name', 'purchase_order_revenue',
+  'dimension_value', 'first_touch_revenue_impact', 'last_touch_revenue_impact', 'linear_revenue_impact', 'first_touch_conversion_impact',
+  'last_touch_conversion_impact', 'linear_conversion_impact', 'sm_is_purchase_attributable_by', 'unique_dimension_value_count', 'days_to_conversion'];
+const MTA_MODEL = {table: 'obt_orders', date: 'order_processed_at_local_datetime', dateAlias: 'selected_calendar.date',
+  requires: {obt_orders: MTA_ORDERS, [MTA_JOURNEYS]: MTA_FIELDS}};
 export const questions = [
   ...liveQuestions,
   {key: 'kpis', dateAlias: 'selected_calendar.date', name: 'Net revenue', table: SUMMARY, date: 'date', display: 'scalar', settings: neutralScalar('net_revenue'),
@@ -365,7 +378,7 @@ export const questions = [
     metrics: summaryMetrics},
   {key: 'platform_periods', dateAlias: 'selected_calendar.date', name: 'Ad delivery by period · ad platform only', table: ADS, date: 'date',
     settings: {'table.column_widths': [116, 132, 102]}, columns: {period: {column_title: 'Period', text_wrapping: true}},
-    description: 'Platform-reported delivery and results by Day, Week or Month, for the selected Ad platform or all of them combined. CPM is spend per thousand impressions; conversion rate is conversions per click.',
+    description: 'Platform-reported delivery and results by Day, Week or Month, for the selected Ad platform or all of them combined. CPM is spend per thousand impressions; conversion rate is conversions per click. Those two and CPC leave out spend and conversions reported without impressions or clicks.',
     metrics: pick(paidMetrics, 'impressions', 'clicks', 'click_through_rate', 'ad_spend', 'platform_conversions', 'platform_revenue',
       'platform_roas', 'cost_per_platform_conversion')},
   {key: 'paid_channel', name: 'Ad platform economics', table: ADS, date: 'date',
@@ -387,12 +400,12 @@ export const questions = [
     settings: {'graph.dimensions': ['review'], 'graph.metrics': ['movement_spend'], 'graph.x_axis.title_text': 'Change vs first comparison',
       'graph.y_axis.title_text': 'Current spend', 'graph.show_values': true},
     description: 'All current campaigns with an ID before the ranking limit. Return is platform ROAS. No comparison includes unmatched campaigns, nonpositive spend or missing ROAS in either period. Campaigns are matched by platform, account and campaign ID.',
-    metrics: campaignMetrics},
+    metrics: paidMetrics},
   {key: 'paid_campaign', dateAlias:'selected_calendar.date', name: 'Higher spend, lower ROAS first', table: ADS, date: 'date',
     settings: {...showing(CAMPAIGN_COLUMNS, CAMPAIGN_COLUMNS.slice(0, -1)), ...changeColors('roas_difference'), 'table.column_widths': [154, 102, 96]},
     columns: {campaign_name: {column_title: 'Campaign', text_wrapping: true}, ...headings({ad_spend_difference: 'Δ spend', roas_difference: 'Δ ROAS', review: 'Review'})},
-    description: 'Up to 200 campaigns. Higher spend and lower platform ROAS against Compare with appear first. ROAS change is in multiples. Campaign identity includes platform, account and campaign ID; spend without a campaign ID is left out here and counted in Ad platform economics. Platform-reported attribution and conversions. Select a campaign name to filter by it.',
-    metrics: campaignMetrics},
+    description: 'Up to 200 campaigns. Higher spend and lower platform ROAS against Compare with appear first. ROAS change is in multiples. Campaign identity includes platform, account and campaign ID; spend without a campaign ID is left out here and counted in Ad platform economics. Platform-reported attribution and conversions. CPC leaves out spend reported without impressions or clicks. Select a campaign name to filter by it.',
+    metrics: paidMetrics},
   {key:'creative_coverage', name:'Spend linked to a creative ID · all formats', table: ADS, date:'date',
     requires:{[ADS]:['ad_creative_id']}, metrics:pick(paidMetrics,'ad_spend'), columns:headings({linked_share:'Linked share',unlinked_spend:'Without creative ID',ad_spend:'All spend'}),
     description:'All formats before creative filters or minimums. Spend with a creative ID divided by all delivery spend, by platform.'},
@@ -717,6 +730,64 @@ export const questions = [
     requires: {"obt_purchase_journeys_with_mta_models": ["sm_store_id", "purchase_local_datetime", "dimension_value", "first_touch_conversion_impact", "last_touch_conversion_impact"]},
     description: "All published journeys including orders outside the valid online cohort. Warehouse purchase-journey credit by marketing channel within the configured lookback (default 120 days). Date selection uses purchase date. Channels are ranked by combined credit. Above 100 channels, the rest are combined in All other channels, listed last.",
     columns: headings({"channel": "Channel", "first_credit": "First touch", "last_credit": "Last touch"})},
+  // Multi-touch attribution: the four modules of SourceMedium's MTA dashboard over the published journeys
+  // (purchase date) and ad attribution (touch date). The Model dimension and Minimum distinct values
+  // filters choose the journeys (foundation/sql/include/mta_journeys.sql).
+  // Attribution health: valid Online DTC orders by processed date, renewals left out unless included
+  // (foundation/sql/include/mta_health_orders.sql), as on the App Starter's Attribution health.
+  {...MTA_HEALTH, key: 'mta_health', name: 'Orders attribution can credit',
+    description: 'Valid Online DTC orders in range (renewals excluded unless you include them or select Recurring), then how many have a tracked journey, how many each dimension can credit (at least one valid touch there; for channel, ad, campaign and ad group, one that is not email or SMS), and how many have a recorded visit before the purchase. Shares are of all the orders and their net revenue. Model analysis uses these same orders. Its dimension and minimum can narrow the selection.',
+    columns: headings({dimension: 'Measure', orders: 'Orders', order_share: 'Share of orders', revenue: 'Revenue', revenue_share: 'Share of revenue'})},
+  {...MTA_HEALTH, key: 'mta_reasons', name: 'Why orders cannot be credited to a channel',
+    description: 'Each order not creditable to a channel falls in the first reason that applies, checked in this order: no tracked journey; no qualifying visit before the purchase, as with most renewals; email or SMS with no creditable channel touch; a touch tagged (UTM source or medium, or referrer) that no channel rule matched; a channel the models never credit, such as brand search; or only untagged visits. Worth checking can be a tracking gap. Not credited by design needs no fix. An order that fits several counts under the first, so its later tags are not listed. (not set) counts as no tag. With the creditable orders they add up to every order.',
+    columns: headings({reason: 'Reason', reason_group: 'Group', orders: 'Orders', order_share: 'Share of orders', revenue: 'Revenue'})},
+  {...MTA_HEALTH, key: 'mta_examples', name: 'Recent orders behind each gap',
+    description: 'Up to 25 orders per reason. Visit example shows one unmatched tag or excluded channel. Order tags can differ. Use the order key to check the evidence before requesting a mapping.',
+    columns: headings({reason: 'Reason', order_key: 'Order key', source_system: 'Tracking source', visit_example: 'Visit example', source_medium: 'Order source / medium',
+      campaign: 'Campaign', referrer: 'Referral domain', landing_page: 'Landing page', revenue: 'Net revenue', next_step: 'Next step'})},
+  {...MTA_HEALTH, key: 'mta_compare', name: 'Order source vs. journey last touch',
+    requires: {obt_orders: MTA_ORDERS, fct_order_attribution_signals: ATTRIBUTION_SOURCE.fct_order_attribution_signals,
+      [MTA_JOURNEYS]: ['sm_store_id', 'purchase_sm_order_key', 'purchase_local_datetime', 'sm_event_name', 'dimension_value', 'sm_is_purchase_attributable_by', 'last_touch_conversion_impact']},
+    description: 'The channel chosen from the order\'s own evidence against the last visit the models can credit. Different channel: the models credit both, and they are not the same. Order source the models don\'t credit: no journey in the dates credits that channel with a last touch, such as brand search, email or a survey answer, so the two could not have matched. No journey credit: the journey is missing, incomplete or conflicting. No clear order source: the order names more than one channel or none, as with a direct visit. A different channel does not mean incremental revenue.',
+    columns: headings({comparison: 'Result', orders: 'Orders', revenue: 'Net revenue', order_key: 'Example order key',
+      order_source: 'Example order source', journey_last: 'Example journey last touch'})},
+  {...MTA_HEALTH, key: 'mta_sources', name: 'Orders by tracking source',
+    description: 'One source per order: the most complete journey when several tools recorded the purchase, so a drop can mean another tool recorded more. Orders with no tracked journey are one row.',
+    columns: headings({source_system: 'Tracking source', orders: 'Orders', order_share: 'Share of orders', revenue: 'Revenue', visited_share: 'With a visit before purchase', creditable_share: 'Creditable to a channel'})},
+  {...MTA_MODEL, key: 'mta_model_totals', name: 'Modeled purchases', display: 'scalar', settings: neutralScalar('modeled_purchases'),
+    description: 'Valid Online DTC orders in the same selection as Health, attributable in the Model dimension with at least Minimum distinct values, and the first- and last-touch values selected.',
+    variants: [{key: 'mta_attributable_revenue', name: 'Attributable revenue', display: 'scalar', settings: neutralScalar('attributable_revenue')}]},
+  {...MTA_MODEL, key: 'mta_depth', name: 'Modeled purchases by distinct values',
+    description: 'How many distinct values of the Model dimension each modeled journey touched. Three visits from one landing page are one value. Models can differ counts the purchases with more than one value, or whose last touch credits a different value than the first. Every model credits the rest to the same value.',
+    columns: headings({distinct_values: 'Distinct values', purchases: 'Purchases', purchase_share: 'Share of purchases', revenue: 'Revenue', can_differ: 'Models can differ'})},
+  {...MTA_MODEL, key: 'mta_models', name: 'Credit by model',
+    description: 'Revenue and purchases each value of the Model dimension earns in the modeled journeys. First touch credits the earliest valid touch, last touch the latest, linear splits each order equally across its valid touches, so each model adds up to the modeled revenue. First to last change is last-touch revenue minus first-touch revenue. Last touch can also credit an ad, ad group or campaign through visits the other two models never credit, such as brand search; purchases with only those visits are left out. Ranked by linear revenue; above 100 values, the first 99 are listed and the rest are combined in All other values, listed last.',
+    // First- and last-touch purchases stay in the results but off the table, so every column fits at desktop width.
+    settings: {...showing(['dimension_value', 'first_revenue', 'linear_revenue', 'last_revenue', 'first_to_last_change', 'linear_conversions', 'first_conversions', 'last_conversions'],
+      ['dimension_value', 'first_revenue', 'linear_revenue', 'last_revenue', 'first_to_last_change', 'linear_conversions']),
+      'table.column_widths': [220, 160, 160, 160, 160, 160]},
+    columns: headings({dimension_value: 'Value', first_revenue: 'First-touch revenue', linear_revenue: 'Linear revenue', last_revenue: 'Last-touch revenue',
+      first_to_last_change: 'First to last change', first_conversions: 'First-touch purchases', linear_conversions: 'Linear purchases', last_conversions: 'Last-touch purchases'})},
+  {...MTA_MODEL, key: 'mta_models_chart', name: 'Revenue by model', display: 'bar',
+    description: 'The ten values of the Model dimension with the most linear revenue, under each model. Credit by model has the rest.',
+    settings: {'graph.dimensions': ['dimension_value'], 'graph.metrics': ['first_revenue', 'linear_revenue', 'last_revenue'],
+      'graph.x_axis.labels_enabled': false, 'graph.y_axis.title_text': 'Revenue',
+      series_settings: {first_revenue: {title: 'First touch'}, linear_revenue: {title: 'Linear'}, last_revenue: {title: 'Last touch'}}}},
+  {...MTA_MODEL, key: 'mta_days', name: 'Days to conversion by first touch',
+    description: 'Average days from the first valid touch in the Model dimension to the purchase, by that first-touch value, over the modeled journeys. Each dimension measures from its own first valid touch. Ranked by purchases; above 100 values, the first 99 are listed and the rest are combined in All other values, listed last.',
+    columns: headings({first_value: 'First-touch value', purchases: 'Purchases', average_days: 'Average days', revenue: 'Revenue'})},
+  {key: 'mta_ads', experimental: true, name: 'Ad creative credit and ROAS', table: 'rpt_ad_attribution_performance_daily', date: 'date',
+    requires: {rpt_ad_attribution_performance_daily: ['sm_store_id', 'date', 'sm_channel', 'source_system', 'waterfall_level', 'ad_id', 'ad_name',
+      'ad_campaign_name', 'ad_campaign_tactic', 'ad_creative_image_url', 'ad_spend', 'sm_first_touch_revenue', 'sm_linear_revenue',
+      'sm_last_touch_revenue', 'ad_platform_reported_revenue']},
+    description: 'Online DTC ads by touch date: first-touch revenue lands on the first interaction, last-touch on the final one, linear across every interaction, within 120 days. Brand campaigns get no credit and are left out. Not matched to a specific ad comes first: credit for visits matched only to a campaign or ad group, and spend the platform reports above the ad. It has no ROAS, because most of the spend behind its credit is on the ads. Platform revenue is what the platform claims and can overlap. ROAS is credited revenue divided by spend. Then the 200 ads with the most spend, and the rest as All other ads, so the rows add up to all the spend and credit. Totals differ from Credit by model, which counts by purchase date and leaves out renewals and some last-touch purchases. An ad whose name several ads share starts with the last six digits of its ad ID.',
+    settings: {...showing(['image_url', 'ad_name', 'platform', 'spend', 'first_revenue', 'linear_revenue', 'last_revenue', 'linear_roas', 'platform_revenue',
+      'ad_id', 'campaign', 'tactic', 'first_roas', 'last_roas', 'ad_count'], ['image_url', 'ad_name', 'platform', 'spend', 'first_revenue', 'linear_revenue',
+      'last_revenue', 'linear_roas', 'platform_revenue']),
+      'table.column_widths': [76, 200, 96, 100, 104, 104, 104, 112, 140]},
+    columns: {image_url: image, ...headings({ad_name: 'Ad', platform: 'Platform', ad_id: 'Ad ID', campaign: 'Campaign', tactic: 'Campaign tactic', spend: 'Spend',
+      first_revenue: 'First touch', last_revenue: 'Last touch', linear_revenue: 'Linear', platform_revenue: 'Platform revenue',
+      first_roas: 'First-touch ROAS', last_roas: 'Last-touch ROAS', linear_roas: 'Linear ROAS', ad_count: 'Total ads'})}},
   {key: 'fulfillment_history', name: 'Open Shopify orders by day', table: 'rpt_fulfillment_backlog_daily', date: 'snapshot_date',
     requires: {rpt_fulfillment_backlog_daily: ['sm_store_id','snapshot_date','open_count','observed_at']}, description: 'Outstanding Shopify orders each day, counted as the current worklist counts them, from the Shopify updates synced by then. A day is blank if any store observed in the selected period lacks an observation that day.',
     columns: headings({observed_utc: 'Latest Shopify update'}),
@@ -810,6 +881,12 @@ export const columnTitles = {
 // compare2_<column> display like <column>; tests/formats.test.mjs requires every output
 // to be one of these or a dimension, so a new column cannot ship unformatted.
 export const outputFormats = {
+  order_share: 'percent', visited_share: 'percent', creditable_share: 'percent',
+  purchases: 'count', purchase_share: 'percent', revenue: 'currency', revenue_share: 'percent', modeled_purchases: 'count',
+  attributable_revenue: 'currency', first_revenue: 'currency', linear_revenue: 'currency', last_revenue: 'currency', first_to_last_change: 'currency',
+  first_conversions: 'number', linear_conversions: 'number', last_conversions: 'number', average_days: 'number',
+  platform_revenue: 'currency', first_roas: 'ratio', linear_roas: 'ratio', last_roas: 'ratio', ad_count: 'count', can_differ: 'count',
+  purchase_rows: 'count', purchase_revenue: 'currency', days_to_conversion: 'number', value_rank: 'number', value_count: 'count',
   first_weight:'number',last_weight:'number',linear_weight:'number',purchase_events:'count',lag_days:'count',platform_conversions:'number',
   starts:'count',active_ends:'count',passive_ends:'count',active_count:'count',
   active_losses: 'count',
@@ -897,7 +974,7 @@ export const outputFormats = {
   value_change: 'percent', refund_rate: 'percent', mapped_coverage: 'percent', cart_units: 'count',
   period_net_revenue: 'currency', period_summary_orders: 'count', period_ad_spend: 'currency', period_mer: 'ratio',
   ad_spend_difference: 'currency', cost_per_thousand_impressions: 'currency', platform_conversion_rate: 'percent',
-  platform_revenue_per_conversion: 'currency', spend: 'currency', shown: 'count', clicked: 'count', converted: 'count', earned: 'currency',
+  platform_revenue_per_conversion: 'currency', delivered_spend: 'currency', delivered_conversions: 'count', spend: 'currency', shown: 'count', clicked: 'count', converted: 'count', earned: 'currency',
   creatives: 'count', new_creatives: 'count', platform_roas_change: 'percent', ads: 'count',
   platform_rank: 'number', cohort_rank: 'number', cost_per_click: 'currency', customer_order_number: 'number',
   shipping: 'currency', taxes: 'currency', total_revenue: 'currency', source_priority: 'number',
@@ -905,6 +982,13 @@ export const outputFormats = {
 };
 /** Outputs that are labels, dates or identifiers rather than measures. */
 export const outputDimensions = [
+  // Attribution health's per-touch and per-order flags (foundation/sql/include/mta_health_orders.sql).
+  'visit_example', 'unmatched_visit', 'excluded_visit', 'landing_page', 'next_step', 'comparison', 'order_source', 'journey_last', 'last_channel', 'winner',
+  'attributable_by', 'channel_touch', 'referrer', 'by_marketing_channel', 'by_ad', 'by_campaign', 'by_ad_group', 'by_landing_page',
+  'by_email_sms', 'visited', 'reason_group', 'is_credited', 'unmatched', 'excluded', 'renewal', 'tracked',
+  // Ad creatives' row number, 0 for what names no ad and 201 for the rest (foundation/sql/mta_ads.sql).
+  'ad_row', 'shares_name',
+  'dimension', 'dimension_value', 'distinct_values', 'first_value', 'last_value', 'touch_value', 'is_purchase', 'attributable', 'ad_id', 'ad_name', 'tactic', 'kept_value',
   'selection_last_index', 'comparison_last_index', 'latest', 'cutoff',
   'sm_order_key','opener','closer','journey_status','primary_channel','survey','discount','primary_label','discovery',
   'platform','campaign','creative','credit_scope','selected_display', 'prior_display', 'change_display', 'sm_channel', 'available', 'chosen', 'acquisition_channel', 'coverage', 'stock_sku','review','previous_month','period_presence','ranked_measure','can_compare','platform_key','comparable','running_sums','updates_through','synced_at','kept_channel','is_open_failure','is_upcoming','variant_label','is_agent_handled','sku','table_name','dataset_name','connector','reporting_today','is_valid','order_period','order_key','selected_dates','prior_dates','before_sales','oldest_stock_day','stock_timing','latest_stock_day','stock_status','sales_status','is_open','snapshot_date','observed_utc','paid_day','variant','subscriber_cohort_month',"signup_month","reason","product","cadence","currency","billing_type","billing_state","charge","due","failure","retry","seq","renewed","variant_key","next_due","team","first_reply","created_week","channel_rank","signup_day",'report_data', 'status_detail', 'connect_action', 'connector_url', 'shopify_admin_url', 'help_desk_url', 'subject', 'priority', 'assignee', 'age_band', 'fulfillment_status', 'location', 'snapshot_utc', 'created_utc', 'availability', 'order_day', 'is_order_sm_valid', 'measure_period', 'display_value', 'date', 'month', 'day', 'period', 'period_start', 'first_date', 'last_date', 'item', 'measure', 'label',
@@ -1025,6 +1109,16 @@ function baseDashboards() {
         withFilters(layout('journey_order',36,0,24,4),'journey_example'),
         layout('model_comparison',40,0,24,5),
         withFilters(layout('paid_attribution',45,0,24,5),'ad_platform','campaign','campaign_id','ad_set','ad')]},
+    {key: 'dashboard:mta', label: 'Multi-touch attribution', name: 'SourceMedium multi-touch attribution',
+      description: 'Health and models use valid Online DTC orders by processed date. Choose Recurring to isolate recurring orders. This includes renewals automatically. Ad creatives use touch dates and ignore order filters. MTA credit is not the order-level attribution on the Attribution dashboard, a platform claim or incremental sales.',
+      tabs: ['Attribution health', 'Model analysis', 'Ad creatives'], cards: [
+        // Each fixed list is tall enough to show every row: nine measures, seven reasons, five comparison groups.
+        layout('mta_health', 0, 0, 24, 10, 0), layout('mta_reasons', 10, 0, 24, 8, 0), layout('mta_sources', 18, 0, 24, 5, 0),
+        layout('mta_compare', 23, 0, 24, 7, 0), layout('mta_examples', 30, 0, 24, 8, 0),
+        layout('mta_model_totals', 0, 0, 12, 3, 1), layout('mta_attributable_revenue', 0, 12, 12, 3, 1),
+        layout('mta_models_chart', 3, 0, 24, 8, 1), layout('mta_models', 11, 0, 24, 8, 1), layout('mta_depth', 19, 0, 24, 7, 1),
+        withFilters(layout('mta_ads', 0, 0, 24, 10, 2), 'ad_platform', 'campaign', 'ad', 'ad_id', 'campaign_tactic'),
+        layout('mta_days', 26, 0, 24, 8, 1)]},
     {key: 'dashboard:performance', label: 'Performance tables', name: 'SourceMedium performance tables',
       description: 'Summary and platform measures by Day, Week or Month (Period), with the selected period total first.',
       tabs: [], cards: [layout('business_revenue', 0, 0, 24, 9), layout('business_efficiency', 9, 0, 24, 9),
