@@ -1775,13 +1775,14 @@ class InstalledSql(unittest.TestCase):
                  tactic AS ad_campaign_tactic, type AS ad_campaign_type, 'ad_level' AS waterfall_level, name AS ad_campaign_id,
                  'g' AS ad_group_id, 'a' AS ad_id, 10 AS ad_spend, 1 AS ad_platform_reported_conversions,
                  1 AS sm_first_touch_conversions, 1 AS sm_linear_conversions, 1 AS sm_last_touch_conversions, DATE '2020-10-12' AS date
-          FROM (VALUES ('google_ads', 'google search', 'brand', 'search'), ('google_ads', 'google untyped', 'brand', NULL),
-                       ('microsoft_ads', 'microsoft search', 'brand', 'search_&_content'), ('google_ads', 'video', 'brand', 'video'),
-                       ('google_ads', 'not brand', 'prospecting', 'search'), ('applovin', 'app untyped', 'brand', NULL)) c(platform, name, tactic, type)
+          FROM (VALUES ('google_ads', 'google search', 'Brand', 'Search'), ('google_ads', 'google shopping', 'Brand', 'Shopping'),
+                       ('google_ads', 'google untyped', 'Brand', NULL),
+                       ('microsoft_ads', 'microsoft search', 'Brand', 'Search & Content'), ('google_ads', 'video', 'Brand', 'Video'),
+                       ('google_ads', 'not brand', 'Prospecting', 'Search'), ('applovin', 'app untyped', 'Brand', NULL)) c(platform, name, tactic, type)
         """)
         scopes = {r["campaign"]: r["credit_scope"] for r in query(self.db, "paid_attribution")}
         self.assertEqual({name for name, scope in scopes.items() if scope == "Brand search"},
-                         {"google search", "google untyped", "microsoft search"})
+                         {"google search", "google shopping", "google untyped", "microsoft search"})
         self.assertEqual({scope for scope in scopes.values()}, {"Brand search", "Ad"})
 
     def test_attribution_model_totals_survive_the_table_limit(self):
@@ -1976,7 +1977,7 @@ class InstalledSql(unittest.TestCase):
             'applovin' source_system, 'ad_level' waterfall_level, id ad_id, id ad_name,
             campaign ad_campaign_id, name ad_campaign_name,
             IF(campaign = 'b', 'remarketing', 'prospecting') ad_campaign_tactic,
-            NULL ad_creative_image_url, 1.0 ad_spend, 1.0 sm_first_touch_revenue,
+            NULL::varchar ad_creative_image_url, 1.0 ad_spend, 1.0 sm_first_touch_revenue,
             1.0 sm_linear_revenue, 1.0 sm_last_touch_revenue, 2.0 ad_platform_reported_revenue
           FROM (VALUES ('mixed',0,'a','One'), ('mixed',0,NULL,'Two'),
                        ('unknown',0,NULL,'One'), ('unknown',0,NULL,'Two'),
@@ -1998,7 +1999,7 @@ class InstalledSql(unittest.TestCase):
           SELECT 'a' sm_store_id, DATE '2020-10-12' date, channel sm_channel, platform source_system, level || '_level' waterfall_level,
             id ad_id, name ad_name, platform ad_campaign_id, 'Campaign ' || platform ad_campaign_name,
             tactic ad_campaign_tactic, 'Search' ad_campaign_type,
-            NULL ad_creative_image_url, spend::double ad_spend,
+            NULL::varchar ad_creative_image_url, spend::double ad_spend,
             1.0 sm_first_touch_revenue, 1.0 sm_linear_revenue, 1.0 sm_last_touch_revenue, 2.0 ad_platform_reported_revenue
           FROM (VALUES ('online_dtc','ad','meta_ads','1','Tote','prospecting',10), ('online_dtc','ad','facebook_ads','1','Tote','prospecting',5),
                        ('online_dtc','ad','google_ads','2',NULL,'prospecting',4), ('online_dtc','ad','google_ads','3','Search','brand',100),
@@ -2018,12 +2019,23 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual((ads[2]["campaign"], ads[2]["linear_revenue"]), ("Multiple campaigns", 2))
         self.assertEqual(ads[1]["campaign"], "Campaign google_ads")
         self.assertEqual((ads[0]["last_revenue"], ads[0]["last_roas"]), (2, None))
-        # Past 200 ads the rest are one row, last, so the rows still add up to every ad's spend and credit.
+        # Exactly 201 ads lists every ad without a single-ad "All other ads" rollup.
         self.db.execute("""
           INSERT INTO tenant_sm_experimental.rpt_ad_attribution_performance_daily
           SELECT 'a', DATE '2020-10-12', 'online_dtc', 'meta_ads', 'ad_level', 'tail-' || i, 'Tail ' || i, 'tail', 'Campaign', 'prospecting',
             'Search', NULL, 0.5, 1, 1, 1, 2
-          FROM range(200) t(i)
+          FROM range(196) t(i)
+        """)
+        exact = query(self.db, "mta_ads", store="sm_store_id='a'", date="date = DATE '2020-10-12'")
+        self.assertEqual(len(exact), 202)
+        self.assertEqual(sum(r["ad_id"] is not None for r in exact), 201)
+        self.assertFalse(any(r["ad_name"] == "All other ads" for r in exact))
+        # Past 201 ads the rest are one row, last, so the rows still add up to every ad's spend and credit.
+        self.db.execute("""
+          INSERT INTO tenant_sm_experimental.rpt_ad_attribution_performance_daily
+          SELECT 'a', DATE '2020-10-12', 'online_dtc', 'meta_ads', 'ad_level', 'tail-' || i, 'Tail ' || i, 'tail', 'Campaign', 'prospecting',
+            'Search', NULL, 0.5, 1, 1, 1, 2
+          FROM range(196, 200) t(i)
         """)
         ads = query(self.db, "mta_ads", store="sm_store_id='a'", date="date = DATE '2020-10-12'")
         self.assertEqual(len(ads), 202)
@@ -2103,7 +2115,7 @@ class InstalledSql(unittest.TestCase):
         """)
         examples = query(self.db, "mta_examples", store="sm_store_id='a'")
         self.assertEqual({row["order_key"] for row in examples}, {3, 4, 6, 7, 9, 10})
-        self.assertEqual({r["source_system"] for r in examples}, {"Ga4", None})
+        self.assertEqual({r["source_system"] for r in examples}, {"GA4", None})
         self.assertEqual({r["order_key"]: r["visit_example"] for r in examples if r["visit_example"]},
                          {4: "shopify / web", 7: "order_tracking"})
         def reasons(**filters):
@@ -2125,7 +2137,24 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual(health["All orders"]["revenue"], 10 + 30 + 40 + 50 + 60 + 70 + 90 + 100)
         sources = query(self.db, "mta_sources", store="sm_store_id='a'", mta_renewals="'exclude'")
         self.assertEqual([(r["source_system"], r["orders"], r["visited_share"], r["creditable_share"]) for r in sources],
-                         [("Ga4", 6, 1, 2 / 6), ("No tracked journey", 2, 0, 0)])
+                         [("GA4", 6, 1, 2 / 6), ("No tracked journey", 2, 0, 0)])
+        # Other stores' journeys are scoped out, and known source-system acronyms format like the App Starter.
+        self.db.execute("""
+          INSERT INTO tenant_sm_transformed_v2.obt_orders
+          SELECT 'b', 'online_dtc', 99, TRUE, TIMESTAMP '2020-10-12 10:00:00', 1, FALSE, FALSE, 'One-time',
+            NULL, 'google.com', '/shop', 'google / cpc', 'winter', 500::decimal(18,2);
+          INSERT INTO tenant_sm_experimental.obt_purchase_journeys_with_mta_models
+          SELECT 'b', 99, TIMESTAMP '2020-10-12 10:00:00', 'purchase', 'rudderstack',
+            struct_pack(marketing_channels := true, ads := false, campaigns := false, ad_groups := false, landing_pages := true, email_sms := false),
+            struct_pack(marketing_channel_all := false), struct_pack(marketing_channel := NULL), 500::decimal(18,2),
+            struct_pack(event_utm_source := NULL::varchar, event_utm_medium := NULL::varchar, event_referrer_domain := NULL::varchar);
+          UPDATE tenant_sm_experimental.obt_purchase_journeys_with_mta_models
+          SET source_system = CASE purchase_sm_order_key WHEN 3 THEN 'rudderstack' WHEN 4 THEN 'snowplow_ga4' ELSE source_system END
+          WHERE sm_store_id = 'a'
+        """)
+        multi = query(self.db, "mta_sources", store="sm_store_id='a'", mta_renewals="'exclude'")
+        self.assertEqual({r["source_system"]: r["orders"] for r in multi},
+                         {"GA4": 4, "RudderStack": 1, "Snowplow GA4": 1, "No tracked journey": 2})
 
     def test_attribution_keeps_missing_conflicting_and_duplicate_evidence(self):
         self.db.execute("""

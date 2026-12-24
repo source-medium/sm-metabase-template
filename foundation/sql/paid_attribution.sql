@@ -4,7 +4,7 @@ SELECT source_system AS platform, ad_campaign_name AS campaign, ad_name AS creat
       -- A brand search campaign gets credit only when no other marketing can. reporting_queries owns
       -- which campaigns are one (is_brand_search_campaign) and applies it to Google and Microsoft clicks.
       WHEN source_system IN ('google_ads', 'microsoft_ads', 'microsoft_advertising', 'bing_ads')
-       AND ad_campaign_tactic='brand' AND COALESCE(ad_campaign_type,'search') IN ('search','shopping','search_&_content')
+       AND LOWER(ad_campaign_tactic) = 'brand' AND LOWER(COALESCE(ad_campaign_type, 'search')) IN ('search', 'shopping', 'search & content')
       THEN 'Brand search'
       WHEN waterfall_level='channel_level' THEN 'Channel only'
       WHEN waterfall_level='campaign_level' THEN 'Campaign'

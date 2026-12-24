@@ -4,7 +4,7 @@
   MAX(IF(sm_event_name != 'purchase' AND last_touch_conversion_impact.marketing_channel = 1,
     NULLIF(TRIM(dimension_value.marketing_channel), ''), NULL)) AS last_channel
  FROM (SELECT *, DATE(purchase_local_datetime) AS date FROM `EXPERIMENTAL.obt_purchase_journeys_with_mta_models`) selected_calendar
- WHERE {{date}} GROUP BY 1, 2
+ WHERE {{date}} AND sm_store_id IN (SELECT DISTINCT sm_store_id FROM mta_scope) GROUP BY 1, 2
  HAVING COUNTIF(sm_event_name = 'purchase') = 1
     AND LOGICAL_OR(sm_event_name = 'purchase' AND sm_is_purchase_attributable_by.marketing_channels)
     AND COUNTIF(sm_event_name != 'purchase' AND last_touch_conversion_impact.marketing_channel = 1) = 1
@@ -14,7 +14,9 @@
   IF(COUNT(*) = 1, MAX(IF(TRIM(sm_marketing_channel) IN ('', '(none)', '(other)'), NULL, TRIM(sm_marketing_channel))), NULL) AS winner
  FROM (
 -- @include signals_selected
- ) signals WHERE sm_utm_final_source_priority = 1 GROUP BY 1, 2
+ ) signals WHERE sm_utm_final_source_priority = 1
+  AND EXISTS (SELECT 1 FROM mta_scope o WHERE o.sm_store_id = signals.sm_store_id AND o.sm_order_key = signals.sm_order_key)
+ GROUP BY 1, 2
 ), credited AS (
  -- Every channel a journey in the dates credits with a last touch, whatever the order filters. An order
  -- source outside it could not have matched.
