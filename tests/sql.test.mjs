@@ -118,16 +118,30 @@ test('includes expand once, and comments name no filter', () => {
   }
 });
 
-test('tables name channels and ad platforms; filters and keys keep the stored value', () => {
+test('tables name channels and ad platforms; filters keep the stored value', () => {
   for (const key of ['orders', 'contributions', 'order_detail'])
     assert.match(sql[key], /WHEN 'online_dtc' THEN 'Online DTC'/, `${key} names sales channels`);
-  for (const key of ['paid_channel', 'paid_campaign', 'creatives', 'paid_trend', 'paid_breakdown'])
+  for (const key of ['paid_channel', 'paid_campaign', 'creatives', 'paid_trend', 'paid_breakdown', 'paid_attribution'])
     assert.match(sql[key], /WHEN 'meta_ads' THEN 'Meta'/, `${key} names ad platforms`);
   // An unknown value shows as stored rather than guessed at.
   assert.match(sql.contributions, /ELSE IFNULL\(sm_channel, '\(none\)'\)/);
-  // The breakdown joins its periods on the stored platform, not its display name.
-  assert.match(sql.paid_breakdown, /ELSE IFNULL\(source_system, '\(none\)'\)\n {4}END AS breakdown_key/);
   for (const key of ['paid_channel', 'creatives']) assert.ok(sql[key].includes('{{ad_platform}}'), `${key} filters the stored platform`);
+});
+
+// The codes reporting_queries publishes for ad platforms (the names in its dbt_project.yml, in lower case with
+// underscores) and their older spellings, as the App Starter names them (src/lib/ad-platforms.ts). Change a name
+// there, here and in the include together.
+test('ad platforms have the names the App Starter gives them', () => {
+  const include = readFileSync(new URL('../foundation/sql/include/ad_platform_name.sql', import.meta.url), 'utf8');
+  assert.deepEqual([...include.matchAll(/WHEN '([^']*)' THEN '([^']*)'/g)].map(([, code, name]) => [code, name]), [
+    ['meta_ads', 'Meta'], ['facebook_ads', 'Meta'], ['google_ads', 'Google'],
+    ['pinterest', 'Pinterest'], ['pinterest_ads', 'Pinterest'], ['tiktok_ads', 'TikTok'], ['tiktok', 'TikTok'],
+    ['amazon_ads', 'Amazon Ads'], ['microsoft_ads', 'Microsoft Ads'], ['microsoft_advertising', 'Microsoft Ads'],
+    ['bing_ads', 'Microsoft Ads'], ['applovin', 'AppLovin'], ['impact', 'Impact Radius'], ['superfiliate', 'Superfiliate'],
+    ['shopmy', 'ShopMy'], ['adroll', 'AdRoll'], ['awin', 'Awin'], ['chatgpt_ads', 'ChatGPT Ads'], ['criteo', 'Criteo'],
+    ['mntn', 'MNTN'], ['outbrain', 'Outbrain'], ['pepperjam', 'Pepperjam'], ['reddit', 'Reddit'], ['snapchat', 'Snapchat'],
+    ['taboola', 'Taboola'], ['vibe', 'Vibe'], ['x_ads', 'X Ads'],
+  ]);
 });
 
 const rawSql = key => readFileSync(new URL(`../foundation/sql/${key}.sql`, import.meta.url), 'utf8');

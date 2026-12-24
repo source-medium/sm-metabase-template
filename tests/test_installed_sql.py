@@ -70,8 +70,8 @@ def inline_with_expressions(sql):
                 parts.append(sql[start:i])
                 start = i + 1
         parts.append(sql[start:i])
-        for n, binding in enumerate(parts[:-1]):
-            name, value = re.fullmatch(r"\s*(\w+)\s+AS\s+(.*?)\s*", binding, re.S).groups()
+        for n in range(len(parts) - 1):
+            name, value = re.fullmatch(r"\s*(\w+)\s+AS\s+(.*?)\s*", parts[n], re.S).groups()
             field = re.fullmatch(r"STRUCT\((.*)\s+AS\s+(\w+)\)", value, re.S)
             use, value = (rf"(?<![\w.]){name}\.{field[2]}(?!\w)", field[1]) if field else (rf"(?<![\w.]){name}(?!\w)", value)
             parts[n + 1:] = [sub_code(use, f"({value})", part) for part in parts[n + 1:]]
@@ -663,7 +663,7 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual(len(query(self.db,"paid_campaign")),200)
         campaign_rows = query(self.db, "paid_breakdown", breakdown="'campaign'")
         self.assertEqual(len({x["name"] for x in campaign_rows}), 10)
-        self.assertTrue(all(x["name"].startswith("shared · meta_ads / ") for x in campaign_rows))
+        self.assertTrue(all(x["name"].startswith("shared · Meta / ") for x in campaign_rows))
         [group] = query(self.db,"paid_movement")
         self.assertEqual((group["review"],group["campaign_count"],group["movement_spend"]),("Spend up, return down",201,2010))
 
@@ -729,10 +729,20 @@ class InstalledSql(unittest.TestCase):
                 self.assertEqual((row["ad_spend"], row["compare_ad_spend"], row["compare_platform_roas"]), (10, prior, 10 / prior))
                 self.assertEqual(row["ad_spend_change"], 1 if prior > 0 else None)
                 self.assertEqual(row["platform_roas_change"], -1 if prior > 0 else None)
-            campaigns = query(self.db, "paid_breakdown", breakdown="'campaign'")
-            campaign, = [row for row in campaigns if row["compare_ad_spend"] is not None]
-            self.assertEqual(campaign["ad_spend_difference"], 75 - prior)
-            self.assertEqual(campaign["ad_spend_change"], 14 if prior > 0 else None)
+            campaign, = query(self.db, "paid_breakdown", breakdown="'campaign'")
+            self.assertEqual(campaign["ad_spend_difference"], 115 - prior)
+            self.assertEqual(campaign["ad_spend_change"], 22 if prior > 0 else None)
+
+    def test_a_platform_under_two_codes_is_one_row(self):
+        self.create_creative_delivery()
+        fact = "tenant_sm_transformed_v2.rpt_ad_performance_daily"
+        self.db.execute(f"""INSERT INTO {fact}
+            SELECT * REPLACE (DATE '2020-10-10' AS date, 23 AS ad_spend, 'facebook_ads' AS source_system)
+            FROM {fact} WHERE ad_creative_id = 'still'""")
+        self.assertEqual([(r["ad_platform"], r["ad_spend"], r["clicks"]) for r in query(self.db, "paid_channel")], [("Meta", 115, 50)])
+        for breakdown, name in (("'platform'", "Meta"), ("'campaign'", "Campaign")):
+            self.assertEqual([(r["name"], r["ad_spend"], r["share_of_spend"], r["compare_ad_spend"])
+                              for r in query(self.db, "paid_breakdown", breakdown=breakdown)], [(name, 115, 1, 23)])
 
     def test_a_creative_counts_once_in_its_latest_format(self):
         self.create_creative_delivery()
@@ -789,6 +799,9 @@ class InstalledSql(unittest.TestCase):
                           ("title", None, "Hello", 3, "ACTIVE"), ("title", None, "Hi there", 1, "ACTIVE")])
         group, = query(self.db, "creative_assets", asset_creative="'Google/group'")
         self.assertEqual((group["asset_text"], group["ads"], group["asset_pinned_position"]), ("Hello", None, "HEADLINE_1"))
+        # The stored platform finds the creative too, as in a selection saved before the platform had a name.
+        self.assertEqual(query(self.db, "creative_assets", asset_creative="'meta_ads/shared'"), shared)
+        self.assertEqual(query(self.db, "creative_assets", asset_creative="'google_ads/shared'"), [])
         # A narrow selection must precede the 500-creative bound.
         self.assertEqual(len(query(self.db, "creative_assets")), 4)
 
@@ -1780,7 +1793,9 @@ class InstalledSql(unittest.TestCase):
                        ('microsoft_ads', 'microsoft search', 'Brand', 'Search & Content'), ('google_ads', 'video', 'Brand', 'Video'),
                        ('google_ads', 'not brand', 'Prospecting', 'Search'), ('applovin', 'app untyped', 'Brand', NULL)) c(platform, name, tactic, type)
         """)
-        scopes = {r["campaign"]: r["credit_scope"] for r in query(self.db, "paid_attribution")}
+        rows = query(self.db, "paid_attribution")
+        self.assertEqual({r["platform"] for r in rows}, {"Google", "Microsoft Ads", "AppLovin"})
+        scopes = {r["campaign"]: r["credit_scope"] for r in rows}
         self.assertEqual({name for name, scope in scopes.items() if scope == "Brand search"},
                          {"google search", "google shopping", "google untyped", "microsoft search"})
         self.assertEqual({scope for scope in scopes.values()}, {"Brand search", "Ad"})
@@ -1952,6 +1967,13 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual(sum(r['revenue'] for r in rows), 500)
         different = next(r for r in rows if r['comparison'] == 'Different channel')
         self.assertEqual((different["order_key"], different["order_source"], different["journey_last"]), (1, "Google", "Meta"))
+        self.db.execute("BEGIN")
+        self.db.execute("UPDATE tenant_sm_transformed_v2.fct_order_attribution_signals SET sm_marketing_channel = 'tiktok' WHERE sm_order_key = 1")
+        self.db.execute("""UPDATE tenant_sm_experimental.obt_purchase_journeys_with_mta_models
+          SET dimension_value = struct_pack(marketing_channel := 'applovin') WHERE purchase_sm_order_key = 1""")
+        named = next(r for r in query(self.db, "mta_compare", store="sm_store_id='a'") if r["order_key"] == 1)
+        self.assertEqual((named["order_source"], named["journey_last"]), ("TikTok", "AppLovin"))
+        self.db.execute("ROLLBACK")
         outside = next(r for r in rows if r['comparison'] == "Order source the models don't credit")
         self.assertEqual((outside["order_key"], outside["order_source"], outside["journey_last"]), (4, "Email", "Meta"))
         self.db.execute("""
@@ -2077,6 +2099,18 @@ class InstalledSql(unittest.TestCase):
         for typed in ("'google_search_non_brand'", "'Google search non brand'"):
             self.assertEqual(len(query(self.db, "mta_models", mta_first_value=typed, mta_last_value=typed, **channel)), 1)
         self.assertEqual(query(self.db, "mta_models", mta_first_value="'Meta'", **channel), [])
+        # An advertising platform has its own name, whichever way a filter spells it.
+        def touch(code):
+            value = dims(f"'{code}'")
+            self.db.execute(f"""UPDATE tenant_sm_experimental.obt_purchase_journeys_with_mta_models
+              SET dimension_value = {value} WHERE sm_event_name = 'visit'""")
+        for code, name, words in (("tiktok", "TikTok", "Tiktok"), ("applovin", "AppLovin", "Applovin"),
+                                  ("x_ads", "X Ads", "X ads"), ("youtube", "YouTube", "Youtube"), ("meta", "Meta", "Meta")):
+            touch(code)
+            self.assertEqual([r["dimension_value"] for r in query(self.db, "mta_models", **channel)], [name])
+            for typed in (code, name, words):
+                self.assertEqual(len(query(self.db, "mta_models", mta_first_value=f"'{typed}'", mta_last_value=f"'{typed}'", **channel)), 1, typed)
+        touch("google_search_non_brand")
         # Other dimensions show and match exactly what is stored.
         ad = dict(scope, mta_dimension="'ad'")
         self.assertEqual([r["dimension_value"] for r in query(self.db, "mta_models", **ad)], ["google_search_non_brand"])

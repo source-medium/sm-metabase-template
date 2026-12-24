@@ -137,6 +137,18 @@ liveQuestions.push(...Object.entries(families).map(([family, name]) => ({
     JOIN listed ON listed.metric_name = compared.metric_name CROSS JOIN scope
     ORDER BY roster.store_name, compared.sm_store_id, listed.position`,
 })));
+// What to connect or expect while a section has no current numbers, in the App Starter's words
+// (src/features/live/status.ts). Any other reason shows as published.
+const reasonText = `CASE COALESCE(today.reason, IF(today.state IS NULL, 'not_yet_captured', NULL))
+        WHEN 'no_source' THEN CASE families.family
+          WHEN 'orders' THEN ${sqlString('Needs Shopify connected in SourceMedium.')}
+          WHEN 'sessions' THEN ${sqlString('Needs GA4 (BigQuery Export or Data API) or Audiense connected in SourceMedium.')}
+          WHEN 'ads' THEN ${sqlString('Needs Meta Ads, Google Ads or TikTok Ads connected in SourceMedium.')} END
+        WHEN 'not_yet_captured' THEN IF(families.family = 'sessions', ${sqlString("Today's first sessions can take several hours to arrive.")}, ${sqlString("Today's first numbers arrive within the hour.")})
+        WHEN 'not_captured' THEN ${sqlString("Waiting for this source's first hourly capture.")}
+        WHEN 'stale' THEN ${sqlString('Live numbers are delayed. They resume with the next hourly update.')}
+        WHEN 'channel_outside_live' THEN ${sqlString("Live doesn't include this channel's numbers. See them in a completed period.")}
+        ELSE today.reason END`;
 const STATUS_COLUMNS = ['store_name', 'section', 'state', 'reason', 'captured_through', 'table_built_at', 'sm_store_id', 'family', 'queried_at'];
 liveQuestions.push({...common, key: 'live_status', name: 'Live availability and freshness',
   settings: {'table.columns': STATUS_COLUMNS.map(column => ({name: column, enabled: STATUS_COLUMNS.indexOf(column) < 6})),
@@ -150,7 +162,7 @@ liveQuestions.push({...common, key: 'live_status', name: 'Live availability and 
       `STRUCT(${i + 1} AS position, ${sqlString(family)} AS family, ${sqlString(section)} AS section, ${sqlString(stateMetric(family).name)} AS metric_name)`).join(', ')}]))
     SELECT roster.store_name, families.section,
       CASE WHEN present.sm_store_id IS NULL THEN 'not_enabled' ELSE COALESCE(today.state, 'unavailable') END AS state,
-      CASE WHEN present.sm_store_id IS NULL THEN NULL ELSE COALESCE(today.reason, IF(today.state IS NULL, 'not_yet_captured', NULL)) END AS reason,
+      CASE WHEN present.sm_store_id IS NULL THEN NULL ELSE ${reasonText} END AS reason,
       today.captured_through, today.table_built_at, roster.sm_store_id, families.family, CURRENT_TIMESTAMP() AS queried_at
     FROM roster CROSS JOIN families
     LEFT JOIN present ON present.sm_store_id = roster.sm_store_id

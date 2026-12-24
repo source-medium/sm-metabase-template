@@ -5,10 +5,13 @@ spend AS (
   SELECT
     periods.position,
     CASE {{breakdown}}
-      WHEN 'campaign' THEN CONCAT(IFNULL(source_system, '(none)'), ' / ', IFNULL(ad_campaign_id, '(none)'))
+      WHEN 'campaign' THEN CONCAT(
+      -- @include ad_platform_name
+      , ' / ', IFNULL(ad_campaign_id, '(none)'))
       WHEN 'campaign_type' THEN IFNULL(ad_campaign_type, '(none)')
       WHEN 'campaign_tactic' THEN IFNULL(ad_campaign_tactic, '(none)')
-      ELSE IFNULL(source_system, '(none)')
+      ELSE
+      -- @include ad_platform_name
     END AS breakdown_key,
     MAX(CASE {{breakdown}}
       WHEN 'campaign' THEN COALESCE(ad_campaign_name, ad_campaign_id, '(none)')

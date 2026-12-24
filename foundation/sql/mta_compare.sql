@@ -22,9 +22,13 @@
  -- source outside it could not have matched.
  SELECT DISTINCT sm_store_id, last_channel AS winner, TRUE AS is_credited FROM endpoints
 ), compared AS (
- -- Channels read as words, as in Model analysis.
- SELECT o.sm_order_key, o.revenue, CONCAT(UPPER(SUBSTR(REPLACE(TRIM(winner), '_', ' '), 1, 1)), SUBSTR(REPLACE(TRIM(winner), '_', ' '), 2)) AS order_source,
-  CONCAT(UPPER(SUBSTR(REPLACE(TRIM(last_channel), '_', ' '), 1, 1)), SUBSTR(REPLACE(TRIM(last_channel), '_', ' '), 2)) AS journey_last,
+ SELECT o.sm_order_key, o.revenue,
+  WITH(channel AS winner,
+  -- @include marketing_channel_name
+  ) AS order_source,
+  WITH(channel AS last_channel,
+  -- @include marketing_channel_name
+  ) AS journey_last,
   CASE WHEN last_channel IS NULL THEN 'No journey credit'
     WHEN winner IS NULL THEN 'No clear order source'
     WHEN winner = last_channel THEN 'Same channel'
