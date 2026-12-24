@@ -66,6 +66,19 @@ test('Live cards bind the contract readers over the selected stores, with no for
   assert.match(sql.live_pacing, /FORMAT_DATETIME\('%H:%M', curve\.hour_start_local_datetime\) AS hour/);
   assert.match(sql.live_status, /'not_enabled'/);
   assert.match(sql.live_status, /'not_yet_captured'/);
+  // A missing source and the reasons that resolve on their own read as the App Starter's sentences; any other shows as published.
+  for (const [family, text] of Object.entries({
+    orders: 'Needs Shopify connected in SourceMedium.',
+    sessions: 'Needs GA4 (BigQuery Export or Data API) or Audiense connected in SourceMedium.',
+    ads: 'Needs Meta Ads, Google Ads or TikTok Ads connected in SourceMedium.',
+  })) assert.match(sql.live_status.replace(/\s+/g, ' '), new RegExp(`WHEN 'no_source' THEN CASE families\\.family [^;]*WHEN '${family}' THEN '${text.replace(/[().]/g, '\\$&')}'`), family);
+  for (const [reason, text] of Object.entries({
+    not_captured: "Waiting for this source\\'s first hourly capture.",
+    stale: 'Live numbers are delayed. They resume with the next hourly update.',
+    channel_outside_live: "Live doesn\\'t include this channel\\'s numbers. See them in a completed period.",
+  })) assert.ok(sql.live_status.includes(`WHEN '${reason}' THEN '${text}'`), reason);
+  assert.ok(sql.live_status.includes("WHEN 'not_yet_captured' THEN IF(families.family = 'sessions', 'Today\\'s first sessions can take several hours to arrive.', 'Today\\'s first numbers arrive within the hour.')"));
+  assert.match(sql.live_status, /ELSE today\.reason END END AS reason/);
   // The freshness rule is the readers' own.
   assert.match(sql.live_orders, new RegExp(`interval ${liveReaders.policy.stale_after_seconds} second`));
   assert.ok(!installedQuery(liveQuestions.find(q => q.key === 'live_orders'), sql.live_orders, {...options}).includes('DATASET.'));
