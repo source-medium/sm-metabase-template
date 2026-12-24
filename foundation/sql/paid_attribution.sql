@@ -1,5 +1,7 @@
 WITH placements AS (
-SELECT source_system AS platform, ad_campaign_name AS campaign, ad_name AS creative,
+SELECT
+ -- @include ad_platform_name
+ AS platform, ad_campaign_name AS campaign, ad_name AS creative,
  CASE WHEN sm_channel IS NULL OR sm_channel!='online_dtc' THEN 'Outside Online DTC'
       -- A brand search campaign gets credit only when no other marketing can. reporting_queries owns
       -- which campaigns are one (is_brand_search_campaign) and applies it to Google and Microsoft clicks.

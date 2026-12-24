@@ -99,7 +99,7 @@ test('paid questions filter and group by the advertising platform, not the sales
     assert.deepEqual(native['template-tags'].ad_platform.dimension, ['field', 44, null]);
     assert.equal(native['template-tags'].ad_platform.default, undefined);
     assert.equal(native['template-tags'].channel, undefined);
-    assert.match(native.query, /GROUP BY source_system/);
+    assert.match(native.query, key === 'question:paid_channel' ? /GROUP BY ad_platform/ : /GROUP BY source_system/);
   }
   assert.deepEqual(d.nodes.find(n => n.key === 'dashboard:paid').layout.parameters.map(p => p.id),
     ['date', 'ad_platform', 'store', 'compare', 'compare2', 'grain', 'campaign', 'campaign_id', 'ad_set', 'ad', 'paid_metric', 'breakdown']);

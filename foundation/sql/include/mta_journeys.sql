@@ -6,9 +6,9 @@
 -- none has no value (mta_unmatched names it), so every model still divides the whole purchase.
 mta_touches AS (
  SELECT sm_store_id, purchase_sm_order_key, sm_event_name='purchase' AS is_purchase, purchase_order_revenue,
-  -- Channels read as words, as in the App Starter (formatLabel): google_search_non_brand is Google search non brand.
-  CASE {{mta_dimension}} WHEN 'marketing_channel' THEN CONCAT(UPPER(SUBSTR(REPLACE(TRIM(dimension_value.marketing_channel), '_', ' '), 1, 1)),
-     SUBSTR(REPLACE(TRIM(dimension_value.marketing_channel), '_', ' '), 2))
+  CASE {{mta_dimension}} WHEN 'marketing_channel' THEN WITH(channel AS dimension_value.marketing_channel,
+   -- @include marketing_channel_name
+   )
    WHEN 'ad' THEN IF(first_touch_conversion_impact.ad > 0 OR linear_conversion_impact.ad > 0
      OR last_touch_conversion_impact.ad > 0, dimension_value.ad, NULL)
    WHEN 'campaign' THEN IF(first_touch_conversion_impact.campaign > 0 OR linear_conversion_impact.campaign > 0
@@ -60,10 +60,11 @@ mta_touches AS (
  SELECT * FROM mta_journeys
  WHERE purchase_rows = 1 AND attributable AND (distinct_values >= {{mta_min_values}} OR {{mta_min_values}} <= 1)
    -- The tables name a missing value (mta_unmatched), so the filters match it by that name. A channel matches
-   -- by its shown name or its stored code (google_search_non_brand). The channel expression here must stay the one in
-   -- mta_touches; tests/test_installed_sql.py filters by both names.
-   [[AND COALESCE(first_value, (SELECT label FROM mta_unmatched)) = IF({{mta_dimension}} = 'marketing_channel', CONCAT(UPPER(SUBSTR(REPLACE(TRIM({{mta_first_value}}), '_', ' '), 1, 1)),
-      SUBSTR(REPLACE(TRIM({{mta_first_value}}), '_', ' '), 2)), {{mta_first_value}})]]
-   [[AND COALESCE(last_value, (SELECT label FROM mta_unmatched)) = IF({{mta_dimension}} = 'marketing_channel', CONCAT(UPPER(SUBSTR(REPLACE(TRIM({{mta_last_value}}), '_', ' '), 1, 1)),
-      SUBSTR(REPLACE(TRIM({{mta_last_value}}), '_', ' '), 2)), {{mta_last_value}})]]
+   -- by its shown name or its stored code (google_search_non_brand).
+   [[AND COALESCE(first_value, (SELECT label FROM mta_unmatched)) = IF({{mta_dimension}} = 'marketing_channel', WITH(channel AS {{mta_first_value}},
+      -- @include marketing_channel_name
+      ), {{mta_first_value}})]]
+   [[AND COALESCE(last_value, (SELECT label FROM mta_unmatched)) = IF({{mta_dimension}} = 'marketing_channel', WITH(channel AS {{mta_last_value}},
+      -- @include marketing_channel_name
+      ), {{mta_last_value}})]]
 )

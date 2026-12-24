@@ -68,7 +68,8 @@ test('a split question lists each row by its stored value, and the names several
   const spend = lists.find(l => l.output === 'paid_channel.ad_spend');
   assert.deepEqual([spend.metric, spend.from, spend.to, spend.by, spend.some], ['total_ad_spend', window.from, window.to, ['source_system'], undefined]);
   assert.deepEqual(spend.rows, [{of: ['meta_ads'], value: '12.5'}, {of: ['some_new_ads'], value: '3'}, {of: [null], value: null}]);
-  assert.deepEqual(spend.joined.source_system, [[null, '(none)'], ['meta_ads', 'facebook_ads'], ['tiktok_ads', 'tiktok']]);
+  assert.deepEqual(spend.joined.source_system, [[null, '(none)'], ['meta_ads', 'facebook_ads'],
+    ['pinterest', 'pinterest_ads'], ['tiktok_ads', 'tiktok'], ['microsoft_ads', 'microsoft_advertising', 'bing_ads']]);
 });
 
 test('a row of the whole beside split ones is a number, and a list with no rows is still there', () => {
