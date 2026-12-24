@@ -9,6 +9,7 @@
    NULLIF(NULLIF(LOWER(TRIM(attribution_metadata.event_referrer_domain)), ''), '(not set)') AS referrer
  FROM (SELECT *, DATE(purchase_local_datetime) AS date FROM `EXPERIMENTAL.obt_purchase_journeys_with_mta_models`) selected_calendar
  WHERE {{date}}
+   AND EXISTS (SELECT 1 FROM mta_scope o WHERE o.sm_store_id = selected_calendar.sm_store_id AND o.sm_order_key = selected_calendar.purchase_sm_order_key)
 ), mta_health_purchases AS (
  -- One row per tracked purchase. Reasons apply in this order, so each order has one: unmatched means no
  -- channel rule matched a tagged touch, (other); excluded means a channel the models never credit.
@@ -37,8 +38,13 @@
  WHERE sm_order_key IS NOT NULL GROUP BY 1, 2 HAVING COUNTIF(is_purchase) > 0
 ), mta_health_orders AS (
  SELECT o.*, p.sm_order_key IS NOT NULL AS tracked,
-   -- Source systems read as words, as in the App Starter (formatLabel): ga4 is Ga4.
-   CONCAT(UPPER(SUBSTR(REPLACE(TRIM(p.source_system), '_', ' '), 1, 1)), SUBSTR(REPLACE(TRIM(p.source_system), '_', ' '), 2)) AS source_system,
+   -- Source systems read as words, with known acronyms matching the App Starter (formatLabel).
+   CASE TRIM(p.source_system)
+     WHEN 'ga4' THEN 'GA4'
+     WHEN 'rudderstack' THEN 'RudderStack'
+     WHEN 'snowplow_ga4' THEN 'Snowplow GA4'
+     ELSE CONCAT(UPPER(SUBSTR(REPLACE(TRIM(p.source_system), '_', ' '), 1, 1)), SUBSTR(REPLACE(TRIM(p.source_system), '_', ' '), 2))
+   END AS source_system,
    IFNULL(p.by_marketing_channel, FALSE) AS by_marketing_channel, IFNULL(p.by_ad, FALSE) AS by_ad,
    IFNULL(p.by_campaign, FALSE) AS by_campaign, IFNULL(p.by_ad_group, FALSE) AS by_ad_group,
    IFNULL(p.by_landing_page, FALSE) AS by_landing_page, IFNULL(p.by_email_sms, FALSE) AS by_email_sms,

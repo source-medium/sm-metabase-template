@@ -990,7 +990,7 @@ export const outputDimensions = [
   'visit_example', 'unmatched_visit', 'excluded_visit', 'landing_page', 'next_step', 'comparison', 'order_source', 'journey_last', 'last_channel', 'winner', 'not_credited',
   'attributable_by', 'channel_touch', 'referrer', 'by_marketing_channel', 'by_ad', 'by_campaign', 'by_ad_group', 'by_landing_page',
   'by_email_sms', 'visited', 'reason_group', 'is_credited', 'unmatched', 'excluded', 'renewal', 'tracked',
-  // Ad creatives' row number, 0 for what names no ad and 201 for the rest (foundation/sql/mta_ads.sql).
+  // Ad creatives' row number, 0 for what names no ad and 202 for the rest past 201 (foundation/sql/mta_ads.sql).
   'ad_row', 'shares_name',
   'dimension', 'dimension_value', 'distinct_values', 'credited_values', 'first_value', 'last_value', 'touch_value', 'is_purchase', 'attributable', 'ad_id', 'ad_name', 'tactic', 'kept_value',
   'selection_last_index', 'comparison_last_index', 'latest', 'cutoff',
