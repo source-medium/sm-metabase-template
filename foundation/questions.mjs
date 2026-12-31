@@ -236,8 +236,8 @@ const changeColors = (...columns) => ({'table.column_formatting': [
 const showing = (all, shown = all) => ({'table.columns': all.map(name => ({name, enabled: shown.includes(name)}))});
 const BUSINESS = ['period', 'net_revenue', 'net_revenue_difference','net_revenue_change', 'summary_orders', 'net_revenue_per_summary_order', 'ad_spend', 'mer', 'sessions',
   'gross_revenue', 'discounts', 'demand_before_returns', 'refunds', 'spend_per_order', 'spend_per_session', 'spend_share_of_revenue',
-  'new_revenue', 'new_orders', 'new_revenue_per_order', 'repeat_revenue', 'repeat_orders', 'repeat_revenue_per_order',
-  'repeat_share_of_revenue', 'days_with_rows'];
+  'new_revenue', 'new_orders', 'new_revenue_per_order', 'new_share_of_orders', 'new_customer_mer', 'customer_acquisition_cost',
+  'repeat_revenue', 'repeat_orders', 'repeat_revenue_per_order', 'repeat_share_of_revenue', 'days_with_rows'];
 const MONTHS = [...Array(12).keys()];
 const MATRIX = ['cohort', 'cohort_size', ...MONTHS.map(m => `rate_month_${m}`), ...MONTHS.map(m => `value_month_${m}`), 'last_elapsed_month'];
 const heat = prefix => ({'table.column_formatting': [{id: 0, columns: MONTHS.map(m => `${prefix}_month_${m}`), type: 'range',
@@ -356,16 +356,17 @@ export const questions = [
     description: 'Published order measures, not unique buyers, against Compare with. Adjustments can affect revenue and counts independently, so the unclassified balance has no per-order average.'},
   {key: 'business', dateAlias: 'selected_calendar.date', name: 'Business summary', table: SUMMARY, date: 'date', settings: showing(BUSINESS,
     ['period', 'net_revenue', 'summary_orders', 'net_revenue_per_summary_order', 'ad_spend', 'mer', 'sessions']),
-    description: 'Revenue changes compare adjacent complete periods in the selection. Percentages require positive prior revenue. New and repeat revenue count refunds on the order\'s day, so the repeat share is of their sum, not of net revenue. Summary measures by Day, Week (Monday start) or Month (Period), with the selected period total first, followed by periods newest first. Edge periods the dates only partly cover are marked partial.',
+    description: 'Revenue changes compare adjacent complete periods in the selection. Percentages require positive prior revenue. New and repeat revenue count refunds on the order\'s day, so the repeat share is of their sum, not of net revenue. New customer % of orders is new purchase orders over new and repeat purchase orders. New customer MER divides new purchase revenue by all ad spend, and CAC divides all ad spend by new purchase orders. Summary measures by Day, Week (Monday start) or Month (Period), with the selected period total first, followed by periods newest first. Edge periods the dates only partly cover are marked partial.',
     metrics: {...summaryMetrics, sessions: 'website_sessions_summary'},
     variants: [
       {key: 'business_revenue', name: 'Sales vs prior complete interval', display: 'table', settings: {...showing(BUSINESS,
         ['period', 'net_revenue', 'net_revenue_difference', 'net_revenue_change', 'summary_orders', 'net_revenue_per_summary_order',
           'sessions', 'gross_revenue', 'discounts', 'demand_before_returns', 'refunds']), 'table.column_widths': [110, 112, 102]},
         columns: {period: {column_title: 'Period', text_wrapping: true}, ...headings({net_revenue_difference:'Change', net_revenue_change:'Change %'})}},
-      {key: 'business_efficiency', name: 'Marketing efficiency · sales channel', display: 'table', settings: showing(BUSINESS, ['period', 'ad_spend', 'mer', 'spend_per_order', 'spend_per_session', 'spend_share_of_revenue'])},
+      {key: 'business_efficiency', name: 'Marketing efficiency · sales channel', display: 'table', settings: showing(BUSINESS, ['period', 'ad_spend', 'mer', 'new_customer_mer', 'customer_acquisition_cost',
+        'spend_per_order', 'spend_per_session', 'spend_share_of_revenue'])},
       {key: 'business_purchases', name: 'New and repeat purchases · sales channel', display: 'table', settings: showing(BUSINESS, ['period', 'new_revenue',
-        'new_orders', 'new_revenue_per_order', 'repeat_revenue', 'repeat_orders', 'repeat_revenue_per_order', 'repeat_share_of_revenue'])}]},
+        'new_orders', 'new_revenue_per_order', 'new_share_of_orders', 'repeat_revenue', 'repeat_orders', 'repeat_revenue_per_order', 'repeat_share_of_revenue'])}]},
   {key: 'store_context', name: 'Reporting context', table: 'dim_stores',
     requires: {dim_stores: ['sm_store_id', 'store_name', 'store_currency_code', 'store_timezone'], [SUMMARY]: ['sm_store_id', 'date']},
     description: 'Each store\'s reporting currency and time zone, and its latest date with summary rows. Dates are calendar dates in the store\'s time zone; the latest day may be incomplete.'},
@@ -843,9 +844,10 @@ export const columnTitles = {
   net_revenue_change: 'Net revenue change', summary_orders_change: 'Orders change', ad_spend_change: 'Ad spend change',
   mer_change: 'MER change', store_id: 'Store ID', store_name: 'Store', store_currency: 'Currency', brand_name: 'Brand',
   logo_url: 'Logo', time_zone: 'Time zone', latest_date: 'Latest summary date',
-  discounts: 'Discounts', demand_before_returns: 'Demand before returns', refunds: 'Refunds', spend_per_order: 'Spend / order',
+  discounts: 'Discounts', demand_before_returns: 'Revenue before refunds', refunds: 'Refunds', spend_per_order: 'Spend / order',
   spend_per_session: 'Spend / session', spend_share_of_revenue: 'Spend / net revenue', new_revenue: 'New purchase revenue',
-  new_orders: 'New purchase orders', new_revenue_per_order: 'New purchase AOV', repeat_revenue: 'Repeat purchase revenue',
+  new_orders: 'New purchase orders', new_revenue_per_order: 'New purchase AOV', new_share_of_orders: 'New customer % of orders', new_customer_mer: 'New customer MER',
+  customer_acquisition_cost: 'CAC', repeat_revenue: 'Repeat purchase revenue',
   repeat_orders: 'Repeat purchase orders', repeat_revenue_per_order: 'Repeat purchase AOV', repeat_share_of_revenue: 'Repeat share of new + repeat',
   ad_platform: 'Ad platform', ad_account_id: 'Account ID', ad_campaign_id: 'Campaign ID', campaign_name: 'Campaign',
   creative_id: 'Creative ID', creative_title: 'Creative', creative_body: 'Body', call_to_action: 'Call to action', ad_url: 'Ad',
@@ -966,7 +968,7 @@ export const outputFormats = {
   net_revenue_per_summary_order: 'currency', net_revenue_per_order: 'currency', amount: 'currency', amount_difference: 'currency',
   gross: 'currency', net: 'currency', discounts: 'currency', refunds: 'currency', refund_amount: 'currency',
   demand_before_returns: 'currency', spend_per_order: 'currency', spend_per_session: 'currency', spend_share_of_revenue: 'percent',
-  new_revenue_per_order: 'currency', repeat_revenue_per_order: 'currency', repeat_share_of_revenue: 'percent',
+  new_revenue_per_order: 'currency', new_share_of_orders: 'percent', new_customer_mer: 'ratio', customer_acquisition_cost: 'currency', repeat_revenue_per_order: 'currency', repeat_share_of_revenue: 'percent',
   product_gross_profit: 'currency', gross_profit_lifetime_value: 'currency', lifetime_revenue_per_customer: 'currency',
   net_revenue_difference: 'currency', units: 'count', summary_orders: 'count', new_orders: 'count', repeat_orders: 'count',
   days_with_rows: 'count', days: 'count', orders: 'count', map_orders: 'count', ordered_units: 'count', refunded_units: 'count', missing_cost_lines: 'count',

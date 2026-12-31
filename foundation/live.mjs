@@ -35,12 +35,17 @@ const display = metric => ({column_title: metric.label, ...modelColumnFormat(met
 // The short names the App Starter and the iPhone app give Live metrics, in the order they list
 // them. A metric the contract adds later keeps its contract label, after these.
 export const LIVE_LABELS = {
-  order_gross_revenue_after_discounts_summary: 'Gross after discounts', order_count_summary: 'Orders',
+  order_gross_revenue_after_discounts_summary: 'Revenue before refunds', order_count_summary: 'Orders',
   new_customer_order_count_summary: 'New customer orders', repeat_customer_order_count_summary: 'Repeat customer orders',
+  new_customer_order_share_summary: 'New customer % of orders',
+  new_customer_order_gross_revenue_after_discounts_summary: 'New customer revenue before refunds',
+  repeat_customer_order_gross_revenue_after_discounts_summary: 'Repeat customer revenue before refunds',
   average_order_value_gross: 'Average order value (gross)', order_gross_revenue_summary: 'Gross checkout sales',
   order_discounts_summary: 'Discounts', website_sessions_summary: 'Sessions',
   online_dtc_orders_per_website_session_summary: 'Online conversion rate', total_ad_spend_summary: 'Ad spend',
-  marketing_efficiency_ratio_gross_after_discounts_summary: 'Provisional MER', total_ad_impressions: 'Impressions',
+  marketing_efficiency_ratio_gross_after_discounts_summary: 'Provisional MER',
+  marketing_efficiency_ratio_new_customers_gross_after_discounts_summary: 'New customer MER (gross)',
+  customer_acquisition_cost_summary: 'Customer acquisition cost', total_ad_impressions: 'Impressions',
   total_ad_clicks: 'Clicks', click_through_rate: 'Click-through rate', cost_per_click: 'Cost per click',
   cost_per_thousand_impressions: 'Cost per thousand impressions',
 };
@@ -63,10 +68,10 @@ const LEAD = 'order_gross_revenue_after_discounts_summary';
 const metricDefinition = name => liveReaders.metrics.find(metric => metric.name === name);
 // One store's figures large, each against the same hours of the comparison day. A number card
 // shows one row, so it installs only where the Store filter takes one store.
-export const liveQuestions = [{...common, key: 'live_headline', name: 'Gross after discounts today', oneStore: true,
+export const liveQuestions = [{...common, key: 'live_headline', name: 'Revenue before refunds today', oneStore: true,
   display: 'smartscalar', settings: liveScalar('gross_after_discounts'),
-  columns: {gross_after_discounts: {...display(metricDefinition(LEAD)), column_title: 'Gross after discounts'},
-    comparison_gross_after_discounts: {...display(metricDefinition(LEAD)), column_title: 'Gross after discounts (comparison)'},
+  columns: {gross_after_discounts: {...display(metricDefinition(LEAD)), column_title: 'Revenue before refunds'},
+    comparison_gross_after_discounts: {...display(metricDefinition(LEAD)), column_title: 'Revenue before refunds (comparison)'},
     orders: {...display(metricDefinition('order_count_summary')), column_title: 'Orders'},
     comparison_orders: {...display(metricDefinition('order_count_summary')), column_title: 'Orders (comparison)'}},
   sql: `WITH roster AS (${roster}), today AS (${reader('reader_today')})
@@ -86,7 +91,7 @@ function liveScalar(column) {
 // With several stores in scope, one line per store and no comparison: a chart cannot hold
 // several stores' comparisons apart.
 for (const [suffix, metric, measure] of [['', LEAD, 'sales'], ['_orders', 'order_count_summary', 'order_count']]) {
-  const title = measure === 'sales' ? 'Gross after discounts so far' : 'Orders so far';
+  const title = measure === 'sales' ? 'Revenue before refunds so far' : 'Orders so far';
   const dashed = {'line.style': 'dashed'};
   liveQuestions.push({...common, key: 'live_pacing' + suffix,
     name: measure === 'sales' ? 'Sales pacing' : 'Orders pacing',

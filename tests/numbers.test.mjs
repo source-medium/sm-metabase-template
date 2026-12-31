@@ -37,7 +37,7 @@ test('comparison rows carry the dates the SQL chose', () => {
 test('a figure shown beside the claimed ones is named, and a label is not', () => {
   const beside = key => unclaimed(question(key), rows[key]).map(s => s.output);
   assert.ok(beside('kpis').includes('kpis.compare_net_revenue'));
-  assert.ok(beside('business').includes('business.repeat_revenue'));
+  assert.ok(beside('business').includes('business.new_revenue_per_order'));
   assert.deepEqual(beside('comparison').filter(o => /date|period_/.test(o)), []);
   assert.deepEqual(beside('stores'), ['stores.net_revenue_change']);
 });
