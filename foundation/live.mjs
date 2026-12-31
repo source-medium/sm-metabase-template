@@ -146,16 +146,16 @@ const reasonText = `CASE COALESCE(today.reason, IF(today.state IS NULL, 'not_yet
           WHEN 'ads' THEN ${sqlString('Needs Meta Ads, Google Ads or TikTok Ads connected in SourceMedium.')} END
         WHEN 'not_yet_captured' THEN IF(families.family = 'sessions', ${sqlString("Today's first sessions can take several hours to arrive.")}, ${sqlString("Today's first numbers arrive within the hour.")})
         WHEN 'not_captured' THEN ${sqlString("Waiting for this source's first hourly capture.")}
-        WHEN 'stale' THEN ${sqlString('Live numbers are delayed. They resume with the next hourly update.')}
         WHEN 'channel_outside_live' THEN ${sqlString("Live doesn't include this channel's numbers. See them in a completed period.")}
-        ELSE today.reason END`;
+        ELSE COALESCE(today.reason, IF(today.table_built_at < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL ${liveReaders.policy.stale_after_seconds} SECOND),
+          ${sqlString('Live numbers are delayed. They resume with the next hourly update.')}, NULL)) END`;
 const STATUS_COLUMNS = ['store_name', 'section', 'state', 'reason', 'captured_through', 'table_built_at', 'sm_store_id', 'family', 'queried_at'];
 liveQuestions.push({...common, key: 'live_status', name: 'Live availability and freshness',
   settings: {'table.columns': STATUS_COLUMNS.map(column => ({name: column, enabled: STATUS_COLUMNS.indexOf(column) < 6})),
     'table.pagination': false},
   columns: {section: {column_title: 'Section'}, state: {column_title: 'State'}, reason: {column_title: 'Reason'},
     captured_through: {column_title: 'Captured through'}, table_built_at: {column_title: 'Built at'}, queried_at: {column_title: 'Queried at'}},
-  description: common.description + ' Stores without Live are listed. A build older than the readers\' freshness window is stale, and unknown hours on the comparison day mean no comparison.',
+  description: `${common.description} Stores without Live are listed. A build over ${liveReaders.policy.stale_after_seconds / 3600} hours old is delayed: its numbers still show, through the time captured. Unknown hours on the comparison day mean no comparison.`,
   sql: `WITH roster AS (${roster}), today AS (${reader('reader_today')}),
     present AS (SELECT DISTINCT sm_store_id FROM ${live}),
     families AS (SELECT * FROM UNNEST([${Object.entries(sections).map(([family, section], i) =>
