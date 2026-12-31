@@ -74,13 +74,13 @@ test('Live cards bind the contract readers over the selected stores, with no for
   })) assert.match(sql.live_status.replace(/\s+/g, ' '), new RegExp(`WHEN 'no_source' THEN CASE families\\.family [^;]*WHEN '${family}' THEN '${text.replace(/[().]/g, '\\$&')}'`), family);
   for (const [reason, text] of Object.entries({
     not_captured: "Waiting for this source\\'s first hourly capture.",
-    stale: 'Live numbers are delayed. They resume with the next hourly update.',
     channel_outside_live: "Live doesn\\'t include this channel\\'s numbers. See them in a completed period.",
   })) assert.ok(sql.live_status.includes(`WHEN '${reason}' THEN '${text}'`), reason);
   assert.ok(sql.live_status.includes("WHEN 'not_yet_captured' THEN IF(families.family = 'sessions', 'Today\\'s first sessions can take several hours to arrive.', 'Today\\'s first numbers arrive within the hour.')"));
-  assert.match(sql.live_status, /ELSE today\.reason END END AS reason/);
-  // The freshness rule is the readers' own.
-  assert.match(sql.live_orders, new RegExp(`interval ${liveReaders.policy.stale_after_seconds} second`));
+  // A build past the readers' window says it is delayed; its numbers and capture time still show.
+  assert.ok(sql.live_status.replace(/\s+/g, ' ').includes(`ELSE COALESCE(today.reason, IF(today.table_built_at < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL ${liveReaders.policy.stale_after_seconds} SECOND), 'Live numbers are delayed. They resume with the next hourly update.', NULL)) END END AS reason`));
+  // No card withholds a delayed build's numbers.
+  for (const [key, query] of Object.entries(sql)) if (key !== 'live_status') assert.doesNotMatch(query, /stale|TIMESTAMP_SUB\(CURRENT_TIMESTAMP/i, key);
   assert.ok(!installedQuery(liveQuestions.find(q => q.key === 'live_orders'), sql.live_orders, {...options}).includes('DATASET.'));
 });
 test('absence, disable and unknown capability remove Live placements without removing Core definitions', () => {
