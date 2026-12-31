@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {questions} from '../foundation/questions.mjs';
 import {rows} from '../scripts/ui-capture/rows.mjs';
-import {NOT_READ, READS, daysOf, installable, numbersFrom, skipped, unclaimed} from '../scripts/numbers.mjs';
+import {NOT_READ, READS, daysOf, installable, numbersFrom, rowsOf, skipped, unclaimed} from '../scripts/numbers.mjs';
 
 const question = key => questions.find(q => q.key === key);
 const window = {from: '2026-11-01', to: '2026-11-03'};
@@ -40,6 +40,18 @@ test('a figure shown beside the claimed ones is named, and a label is not', () =
   assert.ok(beside('business').includes('business.repeat_revenue'));
   assert.deepEqual(beside('comparison').filter(o => /date|period_/.test(o)), []);
   assert.deepEqual(beside('stores'), ['stores.net_revenue_change']);
+});
+
+test('a table of every store reports the asked one, blank when it has no row, and says it left the others out', () => {
+  const [row] = rows.stores;
+  const table = [{...row, store_id: 'other', net_revenue: 0}, {...row, store_id: 'asked', net_revenue: 7}];
+  const revenue = given => numbersFrom(question('stores'), given, window, null).numbers.filter(n => n.output === 'stores.net_revenue').map(n => n.value);
+  const both = rowsOf(question('stores'), table, 'asked');
+  assert.deepEqual(revenue(both.asked), ['7']);
+  assert.deepEqual(both.others.map(s => s.output), ['stores']);
+  assert.deepEqual(revenue(rowsOf(question('stores'), table.slice(0, 1), 'asked').asked), [null]);
+  assert.deepEqual(rowsOf(question('stores'), table.slice(1), 'asked').others, []);
+  assert.deepEqual(rowsOf(question('kpis'), rows.kpis, 'asked'), {asked: rows.kpis, others: []});
 });
 
 // A query that loses its last day returns fewer rows, not wrong ones, so the missing ones are said.

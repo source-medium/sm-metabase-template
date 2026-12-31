@@ -58,8 +58,9 @@ const total = window => [window];
  * `allChannels` questions take no sales channel; `rows` is how many the question always returns, when
  * which dates they cover is the SQL's to say. A question split `by` stored columns says which
  * values each row is `of` (null for a row of the whole), which values share a row (`joined`), and
- * whether it leaves `some` rows out on purpose. `shows` claims for a question whose `metrics` map
- * does not, and `pivot` turns a row per measure into one row of them.
+ * whether it leaves `some` rows out on purpose. A question with a row for `each` store, whichever
+ * store is asked for, names the column that says which. `shows` claims for a question whose
+ * `metrics` map does not, and `pivot` turns a row per measure into one row of them.
  */
 export const READS = {
   kpis: {owes: total, scope: whole},
@@ -72,7 +73,7 @@ export const READS = {
     spend_share_of_revenue: ['total_ad_spend_summary', 'order_net_revenue_summary']}},
   // The comparison windows too: each row carries its own dates.
   comparison: {rows: 3, owes: total, scope: row => ({from: row.start_date, to: row.end_date, row}), column: output => 'period_' + output},
-  stores: {owes: total, scope: whole},
+  stores: {owes: total, scope: whole, each: 'store_id'},
   platform_periods: {owes: window => [window, ...daysOf(window)], scope: totalAndDays, allChannels: true,
     also: {cost_per_click: 'cost_per_click', cost_per_thousand_impressions: 'cost_per_thousand_impressions', platform_conversion_rate: 'conversion_rate',
       platform_revenue_per_conversion: 'platform_revenue_per_conversion'}},
@@ -146,6 +147,13 @@ export function numbersFrom(question, rows, window, channel) {
   };
 }
 
+/** The asked store's rows of a question, and what is said of the other stores' rows, which the request does not ask about. */
+export function rowsOf(question, rows, store) {
+  const {each} = READS[question.key];
+  const asked = each ? rows.filter(row => row[each] === store) : rows;
+  return {asked, others: asked.length < rows.length ? [{output: question.key, reason: 'the rows of stores the request does not name'}] : []};
+}
+
 const LABELS = new Set(outputDimensions);
 /** The figures a reported question shows beside the ones it claims a metric for: its changes, baselines and own ratios. */
 export function unclaimed(question, rows) {
@@ -191,11 +199,12 @@ async function main() {
     for (let job; (job = jobs.shift());) {
       const {question, window, channel} = job;
       const query = expandQuestion(question, sql.get(question.key), {install, settings: {}, asOf: null, store, channel: channel ?? '', ...window});
-      const rows = await read(query).catch(error => { throw Error(`${question.key}: ${error.message}`); });
+      const returned = await read(query).catch(error => { throw Error(`${question.key}: ${error.message}`); });
+      const {asked: rows, others} = rowsOf(question, returned, store);
       const shown = numbersFrom(question, rows, window, channel);
       numbers.push(...shown.numbers);
       lists.push(...shown.lists);
-      for (const each of unclaimed(question, rows)) beside.set(each.output, each);
+      for (const each of [...unclaimed(question, rows), ...others]) beside.set(each.output, each);
     }
   }));
   const during = {read_from, read_to: new Date().toISOString()};
