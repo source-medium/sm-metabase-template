@@ -41,8 +41,8 @@ of every module and every test.
   metric definitions, vendored byte for byte.
 - `docs/customize.md`: how content changes are made and checked.
 
-Never edit SourceMedium's copied files: `contracts/*`, `scripts/agent_env.py`
-and `.agent-tools.json`. SourceMedium replaces them whole.
+Never edit SourceMedium's copied files in `contracts/`. SourceMedium replaces
+them whole.
 
 ## Rules
 
