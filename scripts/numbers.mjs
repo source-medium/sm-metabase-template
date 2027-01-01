@@ -69,6 +69,9 @@ export const READS = {
     gross_revenue: 'order_gross_revenue_summary', discounts: 'order_discounts_summary',
     demand_before_returns: 'order_gross_revenue_after_discounts_summary', refunds: 'order_refunds_summary',
     new_orders: 'new_customer_order_count_summary', repeat_orders: 'repeat_customer_order_count_summary',
+    new_revenue: 'new_customer_order_net_revenue_summary', repeat_revenue: 'repeat_customer_order_net_revenue_summary',
+    new_share_of_orders: 'new_customer_order_share_summary',
+    new_customer_mer: 'marketing_efficiency_ratio_new_customers_summary', customer_acquisition_cost: 'customer_acquisition_cost_summary',
     spend_per_order: ['total_ad_spend_summary', 'order_count_summary'], spend_per_session: ['total_ad_spend_summary', 'website_sessions_summary'],
     spend_share_of_revenue: ['total_ad_spend_summary', 'order_net_revenue_summary']}},
   // The comparison windows too: each row carries its own dates.

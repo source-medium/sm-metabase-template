@@ -62,7 +62,8 @@ function businessRow(period, row, split, days_with_rows) {
   return {period, ...row, gross_revenue: split.gross / 100, discounts: split.discount / 100, demand_before_returns,
     refunds: cents(row.net_revenue - demand_before_returns), spend_per_order: row.ad_spend / row.summary_orders,
     spend_per_session: row.ad_spend / row.sessions, spend_share_of_revenue: row.ad_spend / row.net_revenue,
-    new_revenue, new_orders, new_revenue_per_order: new_revenue / new_orders, repeat_revenue, repeat_orders,
+    new_revenue, new_orders, new_revenue_per_order: new_revenue / new_orders, new_share_of_orders: new_orders / (new_orders + repeat_orders),
+    new_customer_mer: new_revenue / row.ad_spend, customer_acquisition_cost: row.ad_spend / new_orders, repeat_revenue, repeat_orders,
     repeat_revenue_per_order: repeat_revenue / repeat_orders, repeat_share_of_revenue: repeat_revenue / row.net_revenue, days_with_rows};
 }
 let runningCents = 0, runningOrders = 0;
@@ -678,10 +679,13 @@ export const emptyTypes = {
 // the comparison day. Each list row is what the Live list SQL returns, text formatted as it does.
 const liveStore = {store_name: stores[0], sm_store_id: 'store-1', currency_code: 'USD'};
 const liveFigures = {
-  order_gross_revenue_after_discounts_summary: ['Gross after discounts', 'currency', 18420.55, 16980.10],
+  order_gross_revenue_after_discounts_summary: ['Revenue before refunds', 'currency', 18420.55, 16980.10],
   order_count_summary: ['Orders', 'count', 142, 131],
   new_customer_order_count_summary: ['New customer orders', 'count', 48, 52],
   repeat_customer_order_count_summary: ['Repeat customer orders', 'count', 94, 79],
+  new_customer_order_share_summary: ['New customer % of orders', 'percent', 48 / 142, 52 / 131],
+  new_customer_order_gross_revenue_after_discounts_summary: ['New customer revenue before refunds', 'currency', 6430.20, 6890.40],
+  repeat_customer_order_gross_revenue_after_discounts_summary: ['Repeat customer revenue before refunds', 'currency', 11990.35, 10089.70],
   average_order_value_gross: ['Average order value (gross)', 'currency', 20110.40 / 142, 18620.00 / 131],
   order_gross_revenue_summary: ['Gross checkout sales', 'currency', 20110.40, 18620.00],
   order_discounts_summary: ['Discounts', 'currency', -1689.85, -1639.90],
@@ -689,6 +693,8 @@ const liveFigures = {
   online_dtc_orders_per_website_session_summary: ['Online conversion rate', 'percent', 142 / 6240, 131 / 5910],
   total_ad_spend_summary: ['Ad spend', 'currency', 2450.30, 2610.75],
   marketing_efficiency_ratio_gross_after_discounts_summary: ['Provisional MER', 'ratio', 18420.55 / 2450.30, 16980.10 / 2610.75],
+  marketing_efficiency_ratio_new_customers_gross_after_discounts_summary: ['New customer MER (gross)', 'ratio', 6430.20 / 2450.30, 6890.40 / 2610.75],
+  customer_acquisition_cost_summary: ['Customer acquisition cost', 'currency', 2450.30 / 48, 2610.75 / 52],
   total_ad_impressions: ['Impressions', 'count', 184300, 196850],
   total_ad_clicks: ['Clicks', 'count', 3120, 2980],
   click_through_rate: ['Click-through rate', 'percent', 3120 / 184300, 2980 / 196850],
@@ -721,10 +727,12 @@ Object.assign(rows, {
   live_pacing: pacing('cumulative_sales', 18420.55, 16980.10, v => Math.round(v * 100) / 100),
   live_pacing_orders: pacing('cumulative_order_count', 142, 131, Math.round),
   live_orders: liveList(['order_gross_revenue_after_discounts_summary', 'order_count_summary', 'new_customer_order_count_summary',
-    'repeat_customer_order_count_summary', 'average_order_value_gross', 'order_gross_revenue_summary', 'order_discounts_summary']),
+    'repeat_customer_order_count_summary', 'new_customer_order_share_summary', 'new_customer_order_gross_revenue_after_discounts_summary',
+    'repeat_customer_order_gross_revenue_after_discounts_summary', 'average_order_value_gross', 'order_gross_revenue_summary', 'order_discounts_summary']),
   live_sessions: liveList(['website_sessions_summary', 'online_dtc_orders_per_website_session_summary']),
-  live_ads: liveList(['total_ad_spend_summary', 'marketing_efficiency_ratio_gross_after_discounts_summary', 'total_ad_impressions',
-    'total_ad_clicks', 'click_through_rate', 'cost_per_click', 'cost_per_thousand_impressions']),
+  live_ads: liveList(['total_ad_spend_summary', 'marketing_efficiency_ratio_gross_after_discounts_summary',
+    'marketing_efficiency_ratio_new_customers_gross_after_discounts_summary', 'customer_acquisition_cost_summary',
+    'total_ad_impressions', 'total_ad_clicks', 'click_through_rate', 'cost_per_click', 'cost_per_thousand_impressions']),
   live_status: [['orders', 'Sales'], ['sessions', 'Sessions'], ['ads', 'Advertising']].map(([family, section]) => ({
     store_name: liveStore.store_name, section, state: 'ready', reason: null, captured_through: liveHour(14).replace(':00:00Z', ':40:00Z'),
     table_built_at: liveHour(14).replace(':00:00Z', ':52:00Z'), sm_store_id: liveStore.sm_store_id, family,

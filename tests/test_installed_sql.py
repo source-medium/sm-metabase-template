@@ -352,7 +352,12 @@ class InstalledSql(unittest.TestCase):
         # of their own sum, 20 of 90 + 20, not of net revenue's 120.
         self.db.execute(f"""UPDATE {fact} SET new_customer_order_net_revenue = 60, repeat_customer_order_net_revenue = 20
                             WHERE date = DATE '2020-10-12'""")
-        self.assertAlmostEqual(query(self.db, "business")[0]["repeat_share_of_revenue"], 20 / 110)
+        total = query(self.db, "business")[0]
+        self.assertAlmostEqual(total["repeat_share_of_revenue"], 20 / 110)
+        # New customers' revenue and orders each against all ad spend, never one channel's share of it.
+        self.assertAlmostEqual(total["new_share_of_orders"], total["new_orders"] / (total["new_orders"] + total["repeat_orders"]))
+        self.assertAlmostEqual(total["new_customer_mer"], total["new_revenue"] / total["ad_spend"])
+        self.assertAlmostEqual(total["customer_acquisition_cost"], total["ad_spend"] / total["new_orders"])
         # A period in progress counts whole days: today's partial row stays out of every period.
         self.db.execute(f"""INSERT INTO {fact} (sm_store_id, date, sm_channel, order_net_revenue, order_count, ad_spend)
                             VALUES ('one', '2020-10-14', 'online_dtc', 40, 1, 0)""")
