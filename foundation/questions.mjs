@@ -1047,8 +1047,8 @@ function baseDashboards() {
       // spans the full 24 columns from col 0 (see dashboards()).
       tabs: [], cards: [layout('live_headline', 0, 0, 7, 7), layout('live_pacing', 0, 7, 17, 7),
         layout('live_headline_orders', 7, 0, 7, 7), layout('live_pacing_orders', 7, 7, 17, 7),
-        layout('live_orders', 14, 0, 12, 9), layout('live_ads', 14, 12, 12, 9),
-        layout('live_sessions', 23, 0, 12, 5), layout('live_status', 23, 12, 12, 5)]},
+        layout('live_orders', 14, 0, 12, 12), layout('live_ads', 14, 12, 12, 12),
+        layout('live_sessions', 26, 0, 12, 5), layout('live_status', 26, 12, 12, 5)]},
     {key: 'dashboard:summary', name: 'SourceMedium executive summary',
       description: 'Summary-system KPIs, every sales channel by default, against Compare with and Second comparison. Use one reporting currency and consistent calendars. Shared SQL snippets and visual-builder metrics use the same catalog definitions.',
       tabs: ['Overview', 'Business review'], cards: [
