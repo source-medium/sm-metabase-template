@@ -1,4 +1,4 @@
-import {liveQuestions} from './live.mjs';
+import {liveQuestions, listedMetrics} from './live.mjs';
 // The SourceMedium foundation: every question, the dashboards that hold them, and how
 // their columns display. This file and foundation/sql/ are the parts to edit when you
 // change what the template installs; docs/customize.md walks through it.
@@ -1041,6 +1041,8 @@ const start = (key, row, col, size_y) => {
  * left out of a warehouse with one store, which also shows no Store filter.
  */
 function baseDashboards() {
+  // The title and header take two rows, so one store's longest list shows without scrolling.
+  const liveRows = Math.max(...['orders', 'ads'].map(family => listedMetrics(family).length)) + 2;
   return [
     {key: 'dashboard:live', label: 'Today (Live)', name: 'SourceMedium Today (Live)',
       description: 'Live · provisional. Store-local today, each figure against the same part of the comparison day. Sales channel narrows sales, sessions and ads. Stores stay separate. Set refresh to one minute while viewing.',
@@ -1049,8 +1051,8 @@ function baseDashboards() {
       // spans the full 24 columns from col 0 (see dashboards()).
       tabs: [], cards: [layout('live_headline', 0, 0, 7, 7), layout('live_pacing', 0, 7, 17, 7),
         layout('live_headline_orders', 7, 0, 7, 7), layout('live_pacing_orders', 7, 7, 17, 7),
-        layout('live_orders', 14, 0, 12, 9), layout('live_ads', 14, 12, 12, 9),
-        layout('live_sessions', 23, 0, 12, 5), layout('live_status', 23, 12, 12, 5)]},
+        layout('live_orders', 14, 0, 12, liveRows), layout('live_ads', 14, 12, 12, liveRows),
+        layout('live_sessions', 14 + liveRows, 0, 12, 5), layout('live_status', 14 + liveRows, 12, 12, 5)]},
     {key: 'dashboard:summary', name: 'SourceMedium executive summary',
       description: 'Summary-system KPIs, every sales channel by default, against Compare with and Second comparison. Use one reporting currency and consistent calendars. Shared SQL snippets and visual-builder metrics use the same catalog definitions.',
       tabs: ['Overview', 'Business review'], cards: [
