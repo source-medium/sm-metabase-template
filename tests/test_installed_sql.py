@@ -2190,6 +2190,24 @@ class InstalledSql(unittest.TestCase):
         self.assertEqual({r["source_system"]: r["orders"] for r in multi},
                          {"GA4": 4, "RudderStack": 1, "Snowplow GA4": 1, "No tracked journey": 2})
 
+    def test_order_detail_counts_refunded_units_as_a_positive_number(self):
+        text = ["order_name", "order_id", "sm_channel", "sm_order_sales_channel", "source_system", "sm_order_type", "order_payment_status",
+                "order_product_titles_csv", "order_discount_codes_csv", "order_shipping_state", "order_shipping_country",
+                "sm_utm_source_medium", "sm_utm_campaign", "order_cancellation_reason"]
+        money = ["order_gross_revenue", "order_discounts", "order_refunds", "order_net_revenue", "order_net_shipping",
+                 "order_total_taxes", "order_total_revenue"]
+        self.db.execute(f"""
+          CREATE TABLE tenant_sm_transformed_v2.obt_orders AS
+          SELECT k AS sm_order_key, 'a' AS sm_store_id, 2 AS order_cart_quantity, refunded AS order_refund_quantity, 1 AS order_index,
+            true AS is_order_sm_valid, TIMESTAMP '2020-10-12 12:00:00' AS order_processed_at_local_datetime,
+            TIMESTAMP '2020-10-12 12:00:00' AS order_created_at_local_datetime, NULL::timestamp AS order_cancelled_at_local_datetime,
+            {", ".join(f"'x' AS {name}" for name in text)}, {", ".join(f"0 AS {name}" for name in money)}
+          FROM (VALUES ('refunded', -1), ('kept', 0)) t(k, refunded)
+        """)
+        for key, units in [("refunded", 1), ("kept", 0)]:
+            row, = query(self.db, "order_detail", date="TRUE", order=f"'{key}'")
+            self.assertEqual((row["order_key"], row["cart_units"], row["refunded_units"]), (key, 2, units))
+
     def test_attribution_keeps_missing_conflicting_and_duplicate_evidence(self):
         self.db.execute("""
           CREATE TABLE tenant_sm_transformed_v2.obt_orders AS
