@@ -119,8 +119,10 @@ for (const [suffix, metric, measure] of [['', LEAD, 'sales'], ['_orders', 'order
 // state is its sources', which the availability card shows; each row keeps it as `note`.
 const LIST_COLUMNS = ['metric', 'today_value', 'change', 'comparison_value', 'note',
   'store_name', 'sm_store_id', 'metric_name', 'currency_code', 'value', 'comparison'];
+// Live reads three ad platforms; the daily reports count them all.
+const ADS_COVERAGE = "Ad spend counts Meta, Google and TikTok Ads. Spend on other ad platforms arrives with the daily reports, so today's MER can read higher and acquisition cost lower than the finished day's.";
 liveQuestions.push(...Object.entries(families).map(([family, name]) => ({
-  ...common, key: 'live_' + family, name,
+  ...common, key: 'live_' + family, name, ...(family === 'ads' && {description: `${common.description} ${ADS_COVERAGE}`}),
   settings: {'table.columns': LIST_COLUMNS.map(column => ({name: column, enabled: LIST_COLUMNS.indexOf(column) < 4})),
     'table.pagination': false, 'table.column_widths': [150, 105, 72, 105]},
   columns: {metric: {column_title: 'Metric', text_wrapping: true}, today_value: {column_title: 'Today'},
