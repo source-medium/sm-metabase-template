@@ -11,7 +11,7 @@ SELECT
   order_index AS customer_order_number,
   order_payment_status AS payment_status,
   order_cart_quantity AS cart_units,
-  order_refund_quantity AS refunded_units,
+  -order_refund_quantity AS refunded_units,
   order_product_titles_csv AS products,
   order_gross_revenue AS gross_revenue,
   order_discounts AS discounts,
