@@ -195,6 +195,12 @@ test('number cards install only where the Store filter takes one store', () => {
     assert.equal(rowCards[0].col, 0, `row ${row} must start at col 0`);
     assert.equal(rowCards.reduce((sum, c) => sum + c.size_x, 0), 24, `row ${row} must fill 24 columns`);
   }
+  // One store's figures all show without scrolling, and nothing sits on the card above it.
+  const placed = Object.fromEntries(cards(options).map(c => [c.key.replace('question:', ''), c]));
+  for (const family of ['orders', 'ads', 'sessions'])
+    assert.ok(placed['live_' + family].size_y >= listedMetrics(family).length + 2, `live_${family} hides its last rows`);
+  for (const below of ['live_sessions', 'live_status'])
+    assert.equal(placed[below].row, placed.live_orders.row + placed.live_orders.size_y);
 });
 
 test('archive only on explicit disable and restore the same managed IDs', async () => {

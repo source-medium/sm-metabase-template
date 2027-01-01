@@ -45,10 +45,10 @@ delivers its tables, so a missing source never hides the others.
 
 | Tab | Questions | Source |
 | --- | --- | --- |
-| Today (Live) | Gross sales after discounts and orders so far today beside their pacing, then sales, advertising and sessions metrics against the comparison day, provisional until Core settles. Installed only under the conditions in [Today (Live)](#today-live) | `rpt_live_executive_summary_hourly` |
+| Today (Live) | Revenue before refunds and orders so far today beside their pacing, then sales, advertising and sessions metrics against the comparison day, provisional until Core settles. Installed only under the conditions in [Today (Live)](#today-live) | `rpt_live_executive_summary_hourly` |
 | Overview | Net revenue, signed channel contributions, the effects of order volume and average order value, daily or cumulative trends, and the underlying comparisons | `rpt_executive_summary_daily` |
 | Business review | Revenue and deductions and new vs repeat purchases against the comparison, a business summary by day, week or month, and each store's currency, time zone and latest data date | `rpt_executive_summary_daily`, `dim_stores` |
-| Performance tables | Revenue and orders, marketing efficiency, and new and repeat purchases by day, week or month, plus ad platform delivery and results by period (CPM, CPC, conversion rate) | `rpt_executive_summary_daily`, `rpt_ad_performance_daily` |
+| Performance tables | Revenue and orders, marketing efficiency (with New customer MER and CAC), and new and repeat purchases by day, week or month, plus ad platform delivery and results by period (CPM, CPC, conversion rate) | `rpt_executive_summary_daily`, `rpt_ad_performance_daily` |
 | All stores | With two or more stores: one row per store with revenue change and latest data date, never a cross-store total; a store name opens its executive summary for the same dates, channel and comparisons | `rpt_executive_summary_daily`, `dim_stores` |
 | Paid marketing | Ad platform economics, a measure over time by platform, spend broken down by platform, campaign, campaign type or tactic against the comparison, and campaigns; a campaign name filters the tab and Creatives to exactly that campaign | `rpt_ad_performance_daily` |
 | Creatives | Creative spend, platform ROAS, creatives running and new ones against the comparison; spend and ROAS by each creative's latest format (select one to filter the tab) and by launch week; the top creatives by a chosen sort with images, format, first spend, and spend and ROAS changes. Select a creative to inspect its current assets (up to 500), including copy, images and video links where supplied | `rpt_ad_performance_daily`, `rpt_ad_creative_assets` |
@@ -238,8 +238,8 @@ If Live was the only tab on the unedited foundation
 dashboard, that dashboard moves to Trash with Live. Otherwise the installer
 removes the Live tab from the unedited dashboard and keeps the other tabs.
 
-Live leads with gross sales after discounts and orders so far today, each
-beside its pacing through the store's hours with the comparison day dashed,
+Live leads with revenue before refunds and orders so far today, each beside
+its pacing through the store's hours with the comparison day dashed,
 as the App Starter and the iPhone app do. Below, Sales, Advertising and
 Sessions list each metric's value today, its change and the comparison day
 through the same hours. The number cards need one store in view (`--store`, or a warehouse with one store);
