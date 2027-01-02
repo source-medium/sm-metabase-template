@@ -29,8 +29,9 @@ const comparisonName = `IF({{live_compare}} = 'yesterday', ${sqlString(COMPARISO
 const sections = {orders: 'Sales', sessions: 'Sessions', ads: 'Advertising'};
 const families = Object.fromEntries(Object.entries(sections).map(([family, section]) => [family, 'Live ' + section.toLowerCase()]));
 const familyMetrics = family => liveReaders.metrics.filter(metric => metric.family === family);
-// A family's state is that of its first simple metric, which reads only that family.
-const stateMetric = family => familyMetrics(family).find(metric => metric.type === 'simple');
+// A family's state is that of the first simple metric it lists, which reads only that family
+// and, for orders, counts them all: new and repeat customers' numbers can be unavailable alone.
+const stateMetric = family => listedMetrics(family).find(metric => metric.type === 'simple');
 const display = metric => ({column_title: metric.label, ...modelColumnFormat(metric.value_format).settings});
 // The short names the App Starter and the iPhone app give Live metrics, in the order they list
 // them. A metric the contract adds later keeps its contract label, after these.
@@ -145,8 +146,17 @@ liveQuestions.push(...Object.entries(families).map(([family, name]) => ({
     ORDER BY roster.store_name, compared.sm_store_id, listed.position`,
 })));
 // What to connect or expect while a section has no current numbers, in the App Starter's words
-// (src/features/live/status.ts). Any other reason shows as published.
-const reasonText = `CASE COALESCE(today.reason, IF(today.state IS NULL, 'not_yet_captured', NULL))
+// (src/features/live/status.ts). A build that stopped is delayed, with or without today's first
+// numbers; Sales also says why new and repeat customers have none. Any other reason shows as published.
+const customerReasons = {
+  consumer_channels_only: 'New and repeat customer numbers cover consumer channels only.',
+  customers_unknown: "Today's orders don't say whether their customers are new or repeat.",
+};
+const reasonText = `CASE COALESCE(
+          IF(IFNULL(today.reason, 'not_yet_captured') = 'not_yet_captured'
+            AND today.table_built_at < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL ${liveReaders.policy.stale_after_seconds} SECOND), 'delayed', NULL),
+          today.reason, IF(families.family = 'orders', today.customer_reason, NULL))
+        WHEN 'delayed' THEN ${sqlString('Live numbers are delayed. They resume with the next hourly update.')}
         WHEN 'no_source' THEN CASE families.family
           WHEN 'orders' THEN ${sqlString('Needs Shopify connected in SourceMedium.')}
           WHEN 'sessions' THEN ${sqlString('Needs GA4 (BigQuery Export or Data API) or Audiense connected in SourceMedium.')}
@@ -154,8 +164,8 @@ const reasonText = `CASE COALESCE(today.reason, IF(today.state IS NULL, 'not_yet
         WHEN 'not_yet_captured' THEN IF(families.family = 'sessions', ${sqlString("Today's first sessions can take several hours to arrive.")}, ${sqlString("Today's first numbers arrive within the hour.")})
         WHEN 'not_captured' THEN ${sqlString("Waiting for this source's first hourly capture.")}
         WHEN 'channel_outside_live' THEN ${sqlString("Live doesn't include this channel's numbers. See them in a completed period.")}
-        ELSE COALESCE(today.reason, IF(today.table_built_at < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL ${liveReaders.policy.stale_after_seconds} SECOND),
-          ${sqlString('Live numbers are delayed. They resume with the next hourly update.')}, NULL)) END`;
+        ${Object.entries(customerReasons).map(([reason, text]) => `WHEN ${sqlString(reason)} THEN ${sqlString(text)}`).join('\n        ')}
+        ELSE today.reason END`;
 const STATUS_COLUMNS = ['store_name', 'section', 'state', 'reason', 'captured_through', 'table_built_at', 'sm_store_id', 'family', 'queried_at'];
 liveQuestions.push({...common, key: 'live_status', name: 'Live availability and freshness',
   settings: {'table.columns': STATUS_COLUMNS.map(column => ({name: column, enabled: STATUS_COLUMNS.indexOf(column) < 6})),
@@ -164,15 +174,15 @@ liveQuestions.push({...common, key: 'live_status', name: 'Live availability and 
     captured_through: {column_title: 'Captured through'}, table_built_at: {column_title: 'Built at'}, queried_at: {column_title: 'Queried at'}},
   description: `${common.description} Stores without Live are listed. A build over ${liveReaders.policy.stale_after_seconds / 3600} hours old is delayed: its numbers still show, through the time captured. Unknown hours on the comparison day mean no comparison.`,
   sql: `WITH roster AS (${roster}), today AS (${reader('reader_today')}),
-    present AS (SELECT DISTINCT sm_store_id FROM ${live}),
+    stores AS (SELECT *, MAX(IF(reason IN (${Object.keys(customerReasons).map(sqlString).join(', ')}), reason, NULL))
+      OVER (PARTITION BY sm_store_id) AS customer_reason FROM today),
     families AS (SELECT * FROM UNNEST([${Object.entries(sections).map(([family, section], i) =>
       `STRUCT(${i + 1} AS position, ${sqlString(family)} AS family, ${sqlString(section)} AS section, ${sqlString(stateMetric(family).name)} AS metric_name)`).join(', ')}]))
     SELECT roster.store_name, families.section,
-      CASE WHEN present.sm_store_id IS NULL THEN 'not_enabled' ELSE COALESCE(today.state, 'unavailable') END AS state,
-      CASE WHEN present.sm_store_id IS NULL THEN NULL ELSE ${reasonText} END AS reason,
+      COALESCE(today.state, 'not_enabled') AS state,
+      ${reasonText} AS reason,
       today.captured_through, today.table_built_at, roster.sm_store_id, families.family, CURRENT_TIMESTAMP() AS queried_at
     FROM roster CROSS JOIN families
-    LEFT JOIN present ON present.sm_store_id = roster.sm_store_id
-    LEFT JOIN today ON today.sm_store_id = roster.sm_store_id AND today.metric_name = families.metric_name
+    LEFT JOIN stores AS today ON today.sm_store_id = roster.sm_store_id AND today.metric_name = families.metric_name
     ORDER BY roster.store_name, roster.sm_store_id, families.position`,
 });
