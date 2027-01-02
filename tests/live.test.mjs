@@ -75,10 +75,18 @@ test('Live cards bind the contract readers over the selected stores, with no for
   for (const [reason, text] of Object.entries({
     not_captured: "Waiting for this source\\'s first hourly capture.",
     channel_outside_live: "Live doesn\\'t include this channel\\'s numbers. See them in a completed period.",
+    consumer_channels_only: 'New and repeat customer numbers cover consumer channels only.',
+    customers_unknown: "Today\\'s orders don\\'t say whether their customers are new or repeat.",
   })) assert.ok(sql.live_status.includes(`WHEN '${reason}' THEN '${text}'`), reason);
+  for (const reason of liveReaders.policy.reader_reasons) assert.ok(sql.live_status.includes(`WHEN '${reason}' THEN`), reason + ' needs text');
+  // New and repeat customers' numbers can be unavailable alone: Sales still reports its own state, and says why.
+  assert.match(sql.live_status, /'orders' AS family, 'Sales' AS section, 'order_gross_revenue_after_discounts_summary' AS metric_name/);
+  assert.match(sql.live_status, /MAX\(IF\(reason IN \('consumer_channels_only', 'customers_unknown'\), reason, NULL\)\)\s+OVER \(PARTITION BY sm_store_id\) AS customer_reason/);
+  assert.match(sql.live_status, /IF\(families\.family = 'orders', today\.customer_reason, NULL\)/);
   assert.ok(sql.live_status.includes("WHEN 'not_yet_captured' THEN IF(families.family = 'sessions', 'Today\\'s first sessions can take several hours to arrive.', 'Today\\'s first numbers arrive within the hour.')"));
-  // A build past the readers' window says it is delayed; its numbers and capture time still show.
-  assert.ok(sql.live_status.replace(/\s+/g, ' ').includes(`ELSE COALESCE(today.reason, IF(today.table_built_at < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL ${liveReaders.policy.stale_after_seconds} SECOND), 'Live numbers are delayed. They resume with the next hourly update.', NULL)) END END AS reason`));
+  // A build past the readers' window says it is delayed, before today's first numbers too; its numbers and capture time still show.
+  assert.ok(sql.live_status.replace(/\s+/g, ' ').includes(`CASE COALESCE( IF(IFNULL(today.reason, 'not_yet_captured') = 'not_yet_captured' AND today.table_built_at < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL ${liveReaders.policy.stale_after_seconds} SECOND), 'delayed', NULL), today.reason,`));
+  assert.ok(sql.live_status.includes("WHEN 'delayed' THEN 'Live numbers are delayed. They resume with the next hourly update.'"));
   // No card withholds a delayed build's numbers.
   for (const [key, query] of Object.entries(sql)) if (key !== 'live_status') assert.doesNotMatch(query, /stale|TIMESTAMP_SUB\(CURRENT_TIMESTAMP/i, key);
   assert.ok(!installedQuery(liveQuestions.find(q => q.key === 'live_orders'), sql.live_orders, {...options}).includes('DATASET.'));
